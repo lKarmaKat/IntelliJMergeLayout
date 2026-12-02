@@ -1,0 +1,14 @@
+<idea-plugin>
+    <id>com.karmakat.mergelayout</id>
+    <name>Merge Layout</name>
+    <vendor>KarmaKat</vendor>
+    <description><![CDATA[
+        Shows the Git merge tool in a stacked layout (Left and Right side by side on top, Result below),
+        with clear links between each conflict and its code.
+    ]]></description>
+
+    <resource-bundle>messages.MergeLayoutBundle</resource-bundle>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>Git4Idea</depends>
+</idea-plugin>
