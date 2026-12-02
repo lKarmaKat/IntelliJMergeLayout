@@ -15,7 +15,7 @@ Plugin IntelliJ qui affiche l'outil de merge Git façon VS Code : Left et Right 
 5. **Repli** : toute exception pendant l'étape 3 → vue native intacte + log + notification discrète (FR-12). Jamais d'état à moitié réarrangé : on construit d'abord, on remplace ensuite, ou on annule tout.
 6. **Porte de décision** après la slice S1 : si le hack n'est pas viable (ribbons/scroll impossibles à neutraliser proprement), on s'arrête et on soumet le plan B (`MergeTool` complet) à l'utilisateur.
 
-Pile par défaut (à confirmer, spec §12) : Kotlin, JDK 21, Gradle + plugin « IntelliJ Platform » 2.x. Les noms de classes IntelliJ de la spec sont non vérifiés : **lire les sources de la plateforme cible avant de coder contre elles**.
+Pile (spec §12) : Java, JDK 21, cible IntelliJ IDEA 2025.2 (Ubuntu), Gradle + plugin « IntelliJ Platform » 2.x. Les noms de classes IntelliJ de la spec sont non vérifiés : **lire les sources de la plateforme cible avant de coder contre elles**.
 
 ## 3. Règles de code
 

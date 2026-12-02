@@ -6,14 +6,14 @@ Statut : phase 0 (cadrage), 2026-12-02. À revoir avec l'utilisateur en phase 4.
 
 | Q | Réponse | Conséquence |
 |---|---|---|
-| Q1 | IntelliJ « au moins 2025 », OS Ubuntu. Édition et numéro exact non précisés. | Cible provisoire : IntelliJ IDEA 2025.1 minimum (build 251). `since-build` = 251, `until-build` ouvert. Édition : on compile contre Community (plateforme commune), ce qui couvre Ultimate. À confirmer par l'utilisateur (voir ci-dessous). |
-| Q2 | Java | Écart avec l'hypothèse par défaut (Kotlin) : le plugin est écrit en Java, JDK 21. CLAUDE.md §2 et SPEC §12 à mettre à jour. |
+| Q1 | IntelliJ « au moins 2025 », OS Ubuntu. Édition et numéro exact non précisés. | Cible : IntelliJ IDEA 2025.2 (build 252), précisé ensuite. `since-build` = 252, `until-build` ouvert. Édition : on compile contre Community (plateforme commune), ce qui couvre Ultimate. À confirmer par l'utilisateur (voir ci-dessous). |
+| Q2 | Java | Écart avec l'hypothèse par défaut (Kotlin) : le plugin est écrit en Java, JDK 21. SPEC §11/§12 et CLAUDE.md §2 mis à jour. |
 | Q3 | Valeurs par défaut | Nom « Merge Layout », pluginId `com.karmakat.mergelayout`, vendeur KarmaKat, package `com.karmakat.mergelayout`. |
 | Q4 | Pas de remote | Commits locaux seulement, aucun push, pas de PR distante. Les « PR draft » de la phase 3 deviennent un récapitulatif local. |
 
 ## Points ouverts issus des réponses
 
-- Q1 : numéro exact de l'IDE de l'utilisateur (ex. 2025.2 ou 2025.3) et édition. À fournir avant S0 pour choisir la version de `runIde`; sans réponse, on prend la plus récente 2025.x stable.
+- Q1 : l'utilisateur pense avoir IntelliJ IDEA 2025.2 (« je crois »), édition inconnue. Cible retenue : 2025.2 (build 252), à vérifier dans Help | About. Compilation contre Community.
 - Dev sur Windows, usage sur Ubuntu : `scripts/make-test-repo.sh` et la validation visuelle se font côté Ubuntu. Les chemins et scripts doivent rester portables.
 
 ## Hypothèses par défaut (non bloquantes)

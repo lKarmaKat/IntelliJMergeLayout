@@ -125,7 +125,7 @@ Les plus faciles à ajouter à la maquette E : FR-20, FR-21, FR-23.
 
 **Bloquantes (à poser avant de commencer) :**
 - Q1. Quelle version et quelle édition d'IntelliJ (Community / Ultimate, numéro, OS) ? Détermine la plateforme cible et l'API interne du viewer.
-- Q2. Kotlin ou Java ? Hypothèse par défaut : Kotlin.
+- Q2. Kotlin ou Java ? **Tranchée (2026-12-02) : Java.**
 - Q3. Nom du plugin, identifiant (`pluginId`), vendeur, groupe/package.
 - Q4. Dépôt distant pour les push (URL, branche par défaut), et autorisation de push régulier sur des branches de travail.
 
@@ -139,7 +139,8 @@ Les plus faciles à ajouter à la maquette E : FR-20, FR-21, FR-23.
 
 ## 12. Hypothèses par défaut (modifiables)
 
-- Kotlin, JDK 21, Gradle avec le plugin Gradle « IntelliJ Platform » (version 2.x). **À confirmer.**
+- Java, JDK 21, Gradle avec le plugin Gradle « IntelliJ Platform » (version 2.x). Langage tranché par l'utilisateur (Q2) ; reste à confirmer : Gradle/plugin 2.x.
+- Cible : IntelliJ IDEA 2025.2 (build 252) sous Ubuntu ; `since-build` = 252 (voir `docs/QUESTIONS.md`, Q1).
 - Code, identifiants et messages de commit en anglais ; documentation et échanges avec l'utilisateur en français.
 - Tests : tests unitaires pour la logique pure (calcul de la fenêtre de contexte, nommage, état des conflits) ; tests plateforme (`BasePlatformTestCase`) pour l'extension ; **validation visuelle manuelle par l'utilisateur** (`./gradlew runIde` + captures), car un agent ne voit pas l'interface graphique.
 - Dépôt de test : un script génère un dépôt Git avec trois conflits dans un fichier `AidCalculator.java` (un changement bleu, un vert, un gris en plus), reprenant l'exemple des maquettes.
