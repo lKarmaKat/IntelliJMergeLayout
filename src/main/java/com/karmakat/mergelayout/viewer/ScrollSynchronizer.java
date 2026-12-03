@@ -19,6 +19,11 @@ final class ScrollSynchronizer {
     private final LineMapper leftToRight;
     private final LineMapper rightToLeft;
     private boolean syncing;
+    private boolean active = true;
+
+    void setActive(boolean value) {
+        active = value;
+    }
 
     ScrollSynchronizer(@NotNull MergeModel model, @NotNull EditorEx left, @NotNull EditorEx right, @NotNull Disposable parent) {
         this.left = left;
@@ -42,7 +47,7 @@ final class ScrollSynchronizer {
 
         @Override
         public void visibleAreaChanged(@NotNull VisibleAreaEvent e) {
-            if (syncing || e.getOldRectangle() == null || e.getOldRectangle().y == e.getNewRectangle().y) return;
+            if (!active || syncing || e.getOldRectangle() == null || e.getOldRectangle().y == e.getNewRectangle().y) return;
             syncing = true;
             try {
                 int y = e.getNewRectangle().y;

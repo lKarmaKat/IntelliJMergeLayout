@@ -39,6 +39,7 @@ final class ConflictBar extends JPanel implements Disposable {
     private final JButton reset = new JButton(MergeLayoutBundle.message("action.reset"));
     private final Runnable removeListener;
     private @Nullable MergeChange selected;
+    private @Nullable java.util.function.Consumer<MergeChange> onReveal;
     private String signature = "";
     private final java.util.Map<MergeChange, String> symbols = new java.util.IdentityHashMap<>();
 
@@ -80,6 +81,10 @@ final class ConflictBar extends JPanel implements Disposable {
         removeListener.run();
     }
 
+    void setOnReveal(@NotNull java.util.function.Consumer<MergeChange> listener) {
+        onReveal = listener;
+    }
+
     @Nullable MergeChange selected() {
         return selected;
     }
@@ -99,7 +104,10 @@ final class ConflictBar extends JPanel implements Disposable {
     void select(@Nullable MergeChange change, boolean reveal) {
         selected = change;
         rebuild();
-        if (change != null && reveal) NavigationActions.show(change, left, result, right);
+        if (change != null && reveal) {
+            NavigationActions.show(change, left, result, right);
+            if (onReveal != null) onReveal.accept(change);
+        }
     }
 
     private void accept(@NotNull Side side) {

@@ -28,6 +28,8 @@ import com.intellij.openapi.util.Disposer;
 import com.intellij.openapi.util.Couple;
 import com.intellij.openapi.util.Condition;
 import com.intellij.ui.JBSplitter;
+import com.karmakat.mergelayout.model.MergeChange;
+import com.karmakat.mergelayout.settings.MergeLayoutSettings;
 import com.intellij.ui.components.JBLabel;
 import com.intellij.util.Function;
 import com.intellij.util.ui.JBUI;
@@ -84,6 +86,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     private @Nullable MergeDecorator decorators;
     private JPanel resultPanel;
     private @Nullable ConflictBar conflictBar;
+    private @Nullable TargetedView targeted;
     private boolean disposed;
     private boolean diffStarted;
     private boolean diffFailed;
@@ -196,7 +199,13 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     public MergeTool.@NotNull ToolbarComponents init() {
         MergeTool.ToolbarComponents components = new MergeTool.ToolbarComponents();
         components.statusPanel = statusLabel;
-        components.toolbarActions = NavigationActions.create(this::model, leftEditor, resultEditor, rightEditor);
+        var navigation = new java.util.ArrayList<>(NavigationActions.create(this::model, leftEditor, resultEditor, rightEditor, c -> {
+            ConflictBar bar = conflictBar;
+            if (bar != null && c.isConflict()) bar.select(c, false);
+            showTargeted(c);
+        }));
+        navigation.add(new TargetedToggle());
+        components.toolbarActions = navigation;
         components.closeHandler = () -> confirmExit(true);
         try {
             startInitialDiff();
@@ -254,6 +263,41 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     public void whenModelReady(@NotNull Consumer<MergeModel> listener) {
         if (model != null) listener.accept(model);
         else modelListeners.add(listener);
+    }
+
+    private void showTargeted(@NotNull MergeChange change) {
+        TargetedView view = targeted;
+        ConflictBar bar = conflictBar;
+        if (view != null && bar != null) view.show(change, bar.chipText(change));
+    }
+
+    /** Toolbar toggle: Left/Right show only the selected conflict (FR-7). The choice is remembered. */
+    private final class TargetedToggle extends com.intellij.openapi.actionSystem.ToggleAction implements com.intellij.openapi.project.DumbAware {
+        TargetedToggle() {
+            super(MergeLayoutBundle.message("action.targeted"), null, com.intellij.icons.AllIcons.Actions.Collapseall);
+        }
+
+        @Override
+        public @NotNull com.intellij.openapi.actionSystem.ActionUpdateThread getActionUpdateThread() {
+            return com.intellij.openapi.actionSystem.ActionUpdateThread.EDT;
+        }
+
+        @Override
+        public boolean isSelected(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e) {
+            return targeted != null && targeted.isEnabled();
+        }
+
+        @Override
+        public void setSelected(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e, boolean state) {
+            if (targeted == null) return;
+            MergeLayoutSettings.getInstance().setTopMode(state ? MergeLayoutSettings.TopMode.TARGETED : MergeLayoutSettings.TopMode.FULL_FILE);
+            targeted.setEnabled(state);
+        }
+    }
+
+    @TestOnly
+    @Nullable TargetedView targetedViewForTests() {
+        return targeted;
     }
 
     @TestOnly
@@ -324,12 +368,28 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             MergeDecorator decorator = new MergeDecorator(created, leftEditor, resultEditor, rightEditor);
             Disposer.register(disposable, decorator);
             decorators = decorator;
-            new ScrollSynchronizer(created, leftEditor, rightEditor, disposable);
+            ScrollSynchronizer synchronizer = new ScrollSynchronizer(created, leftEditor, rightEditor, disposable);
             ConflictBar bar = new ConflictBar(created, project, leftEditor, resultEditor, rightEditor);
             conflictBar = bar;
             Disposer.register(disposable, bar);
-            resultPanel.add(bar, BorderLayout.NORTH);
+            TargetedView view = new TargetedView(leftEditor, resultEditor, rightEditor, synchronizer);
+            Disposer.register(disposable, view);
+            targeted = view;
+            bar.setOnReveal(this::showTargeted);
+            Runnable removeTargetedListener = created.addChangeListener(() -> {
+                MergeChange shown = view.shown();
+                if (shown != null) view.update(bar.chipText(shown));
+            });
+            Disposer.register(disposable, removeTargetedListener::run);
+            JPanel header = new JPanel();
+            header.setLayout(new javax.swing.BoxLayout(header, javax.swing.BoxLayout.Y_AXIS));
+            header.add(bar);
+            header.add(view.band());
+            resultPanel.add(header, BorderLayout.NORTH);
             resultPanel.revalidate();
+            MergeChange first = bar.selected();
+            if (first != null) view.show(first, bar.chipText(first));
+            if (MergeLayoutSettings.getInstance().getTopMode() == MergeLayoutSettings.TopMode.TARGETED) view.setEnabled(true);
             model = created;
         }
         catch (Throwable t) {

@@ -23,8 +23,9 @@ final class NavigationActions {
     private NavigationActions() {
     }
 
-    static @NotNull List<AnAction> create(@NotNull Supplier<MergeModel> model, @NotNull EditorEx left, @NotNull EditorEx result, @NotNull EditorEx right) {
-        return List.of(new Step(false, model, left, result, right), new Step(true, model, left, result, right));
+    static @NotNull List<AnAction> create(@NotNull Supplier<MergeModel> model, @NotNull EditorEx left, @NotNull EditorEx result, @NotNull EditorEx right,
+                                          @NotNull java.util.function.Consumer<MergeChange> onShown) {
+        return List.of(new Step(false, model, left, result, right, onShown), new Step(true, model, left, result, right, onShown));
     }
 
     /** Moves to {@code change} in the three editors. */
@@ -53,10 +54,13 @@ final class NavigationActions {
         private final EditorEx left;
         private final EditorEx result;
         private final EditorEx right;
+        private final java.util.function.Consumer<MergeChange> onShown;
 
-        Step(boolean forward, Supplier<MergeModel> model, EditorEx left, EditorEx result, EditorEx right) {
+        Step(boolean forward, Supplier<MergeModel> model, EditorEx left, EditorEx result, EditorEx right,
+             java.util.function.Consumer<MergeChange> onShown) {
             super(MergeLayoutBundle.message(forward ? "action.next.change" : "action.previous.change"), null,
                   forward ? AllIcons.Actions.NextOccurence : AllIcons.Actions.PreviousOccurence);
+            this.onShown = onShown;
             this.forward = forward;
             this.model = model;
             this.left = left;
@@ -84,7 +88,10 @@ final class NavigationActions {
         @Override
         public void actionPerformed(@NotNull AnActionEvent e) {
             MergeChange c = target();
-            if (c != null) show(c, left, result, right);
+            if (c != null) {
+                show(c, left, result, right);
+                onShown.accept(c);
+            }
         }
     }
 }

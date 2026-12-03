@@ -15,6 +15,7 @@ import javax.swing.JComponent;
 public final class MergeLayoutConfigurable implements Configurable {
     private JBRadioButton stacked;
     private JBRadioButton columns;
+    private com.intellij.ui.components.JBCheckBox targeted;
 
     @Override
     public @Nls String getDisplayName() {
@@ -28,10 +29,12 @@ public final class MergeLayoutConfigurable implements Configurable {
         ButtonGroup group = new ButtonGroup();
         group.add(stacked);
         group.add(columns);
+        targeted = new com.intellij.ui.components.JBCheckBox(MergeLayoutBundle.message("settings.topmode.targeted"));
         reset();
         return FormBuilder.createFormBuilder()
                 .addComponent(stacked)
                 .addComponent(columns)
+                .addComponent(targeted)
                 .addComponentFillVertically(new javax.swing.JPanel(), 0)
                 .getPanel();
     }
@@ -40,14 +43,20 @@ public final class MergeLayoutConfigurable implements Configurable {
         return stacked.isSelected() ? MergeLayoutSettings.Layout.STACKED : MergeLayoutSettings.Layout.COLUMNS;
     }
 
+    private MergeLayoutSettings.TopMode topMode() {
+        return targeted.isSelected() ? MergeLayoutSettings.TopMode.TARGETED : MergeLayoutSettings.TopMode.FULL_FILE;
+    }
+
     @Override
     public boolean isModified() {
-        return stacked != null && selected() != MergeLayoutSettings.getInstance().getLayout();
+        return stacked != null && (selected() != MergeLayoutSettings.getInstance().getLayout()
+                                    || topMode() != MergeLayoutSettings.getInstance().getTopMode());
     }
 
     @Override
     public void apply() {
         MergeLayoutSettings.getInstance().setLayout(selected());
+        MergeLayoutSettings.getInstance().setTopMode(topMode());
     }
 
     @Override
@@ -56,11 +65,13 @@ public final class MergeLayoutConfigurable implements Configurable {
         boolean isStacked = MergeLayoutSettings.getInstance().getLayout() == MergeLayoutSettings.Layout.STACKED;
         stacked.setSelected(isStacked);
         columns.setSelected(!isStacked);
+        targeted.setSelected(MergeLayoutSettings.getInstance().getTopMode() == MergeLayoutSettings.TopMode.TARGETED);
     }
 
     @Override
     public void disposeUIResources() {
         stacked = null;
         columns = null;
+        targeted = null;
     }
 }

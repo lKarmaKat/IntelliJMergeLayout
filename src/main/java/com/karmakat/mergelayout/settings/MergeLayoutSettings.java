@@ -18,8 +18,16 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
         COLUMNS
     }
 
+    public enum TopMode {
+        /** Left and Right show the whole file. */
+        FULL_FILE,
+        /** Left and Right show only the selected conflict with a few lines of context. */
+        TARGETED
+    }
+
     public static final class State {
         public Layout layout = Layout.STACKED;
+        public TopMode topMode = TopMode.FULL_FILE;
     }
 
     private State state = new State();
@@ -30,6 +38,14 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
 
     public @NotNull Layout getLayout() {
         return state.layout == null ? Layout.STACKED : state.layout;
+    }
+
+    public @NotNull TopMode getTopMode() {
+        return state.topMode == null ? TopMode.FULL_FILE : state.topMode;
+    }
+
+    public void setTopMode(@NotNull TopMode mode) {
+        state.topMode = mode;
     }
 
     public void setLayout(@NotNull Layout layout) {

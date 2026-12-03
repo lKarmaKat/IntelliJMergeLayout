@@ -64,6 +64,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
             StackedMergeViewer.setDiffFailureInjectorForTests(null);
             TestDialogManager.setTestDialog(TestDialog.DEFAULT);
             MergeLayoutSettings.getInstance().setLayout(MergeLayoutSettings.Layout.STACKED);
+            MergeLayoutSettings.getInstance().setTopMode(MergeLayoutSettings.TopMode.FULL_FILE);
         }
         finally {
             super.tearDown();
@@ -403,7 +404,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
         var actions = lastToolbar.toolbarActions;
-        assertEquals(2, actions.size());
+        assertEquals("previous, next, targeted toggle", 3, actions.size());
         var previous = actions.get(0);
         var next = actions.get(1);
         var changes = viewer.model().openChanges();
@@ -478,5 +479,42 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         // must not touch disposed editors: any model change after dispose is harmless
         MergeChange c = model.openChanges().get(0);
         model.ignore(c);
+    }
+
+    public void testTargetedModeFoldsEverythingButTheSelectedConflict() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        TargetedView targeted = viewer.targetedViewForTests();
+        ConflictBar bar = viewer.conflictBarForTests();
+        assertFalse(targeted.isEnabled());
+        assertFalse("band hidden in full-file mode", targeted.band().isVisible());
+        assertEquals(0, viewer.leftEditor().getFoldingModel().getAllFoldRegions().length);
+
+        targeted.setEnabled(true);
+        assertTrue(targeted.band().isVisible());
+        assertTrue("left shows only a window", viewer.leftEditor().getFoldingModel().getAllFoldRegions().length > 0);
+        assertTrue(viewer.rightEditor().getFoldingModel().getAllFoldRegions().length > 0);
+        var second = viewer.model().openConflicts().get(1);
+        bar.select(second, true);
+        assertSame(second, targeted.shown());
+        int line = second.left().start();
+        assertFalse("the conflict itself is never folded", viewer.leftEditor().getFoldingModel().isOffsetCollapsed(
+                viewer.leftEditor().getDocument().getLineStartOffset(line)));
+        assertTrue("the band names the conflict", targeted.band().getComponent(0) instanceof javax.swing.JLabel l && l.getText().startsWith("2 "));
+
+        viewer.model().accept(second, Side.LEFT);
+        assertTrue("band stays on the conflict and is greyed once resolved", targeted.shown().isResolved());
+
+        targeted.setEnabled(false);
+        assertEquals(0, viewer.leftEditor().getFoldingModel().getAllFoldRegions().length);
+        assertEquals(0, viewer.rightEditor().getFoldingModel().getAllFoldRegions().length);
+        assertFalse(targeted.band().isVisible());
+    }
+
+    public void testTargetedModeFromSettingsStartsEnabled() throws Exception {
+        MergeLayoutSettings.getInstance().setTopMode(MergeLayoutSettings.TopMode.TARGETED);
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        assertTrue(viewer.targetedViewForTests().isEnabled());
     }
 }
