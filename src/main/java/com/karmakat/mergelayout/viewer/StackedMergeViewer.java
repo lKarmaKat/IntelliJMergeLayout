@@ -178,6 +178,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         JPanel panel = new JPanel(new BorderLayout());
         JBLabel label = new JBLabel(title);
         label.setBorder(JBUI.Borders.empty(2, 6));
+        editor.getContentComponent().getAccessibleContext().setAccessibleName(title); // screen readers: which pane is this
         panel.add(label, BorderLayout.NORTH);
         panel.add(editor.getComponent(), BorderLayout.CENTER);
         return panel;

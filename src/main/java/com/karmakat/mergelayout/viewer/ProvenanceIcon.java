@@ -1,5 +1,6 @@
 package com.karmakat.mergelayout.viewer;
 
+import com.intellij.ui.scale.JBUIScale;
 import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.UIUtil;
 
@@ -39,7 +40,7 @@ final class ProvenanceIcon implements Icon {
         try {
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
             g2.setColor(UIUtil.getLabelForeground());
-            g2.setFont(g2.getFont().deriveFont(Font.BOLD, JBUI.scale(13f)));
+            g2.setFont(g2.getFont().deriveFont(Font.BOLD, JBUIScale.scale(13f)));
             FontMetrics fm = g2.getFontMetrics();
             g2.drawString(glyph, x + (getIconWidth() - fm.stringWidth(glyph)) / 2, y + (getIconHeight() - fm.getHeight()) / 2 + fm.getAscent());
         }

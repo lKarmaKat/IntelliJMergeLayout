@@ -76,11 +76,15 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
     }
 
     private @NotNull MergeTool.MergeViewer open() throws Exception {
-        var file = myFixture.configureByText("AidCalculator.java", fixture("base")).getVirtualFile();
+        return open(fixture("left"), fixture("base"), fixture("right"));
+    }
+
+    private @NotNull MergeTool.MergeViewer open(String leftText, String baseText, String rightText) throws Exception {
+        var file = myFixture.configureByText("AidCalculator.java", baseText).getVirtualFile();
         TextMergeRequest request = DiffRequestFactory.getInstance().createTextMergeRequest(
                 getProject(), file,
-                List.of(fixture("left").getBytes(StandardCharsets.UTF_8), fixture("base").getBytes(StandardCharsets.UTF_8),
-                        fixture("right").getBytes(StandardCharsets.UTF_8)),
+                List.of(leftText.getBytes(StandardCharsets.UTF_8), baseText.getBytes(StandardCharsets.UTF_8),
+                        rightText.getBytes(StandardCharsets.UTF_8)),
                 "Merge", List.of("Changes from left", "Result", "Changes from right"), r -> {});
         context = new MergeContext() {
             @Override public @Nullable Project getProject() { return StackedMergeViewerTest.this.getProject(); }
@@ -683,5 +687,46 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         waitForModel(viewer);
         viewer.model().accept(viewer.model().openConflicts().get(0), Side.RIGHT);
         assertTrue(viewer.statusTextForTests(), viewer.statusTextForTests().contains("2 conflicts"));
+    }
+
+    // ---- P9: performance on a 10,000-line file (NFR-5) ----
+
+    public void testTenThousandLinesOpenAndResolveQuickly() throws Exception {
+        String nl = Character.toString((char) 10);
+        StringBuilder base = new StringBuilder();
+        StringBuilder left = new StringBuilder();
+        StringBuilder right = new StringBuilder();
+        for (int i = 0; i < 10_000; i++) {
+            String line = "int value" + i + " = " + i + ";";
+            base.append(line).append(nl);
+            // 50 conflicts (both sides change the same line), 50 left-only and 50 right-only changes
+            left.append(i % 200 == 0 || i % 200 == 70 ? "// left " + line : line).append(nl);
+            right.append(i % 200 == 0 || i % 200 == 140 ? "// right " + line : line).append(nl);
+        }
+        long start = System.nanoTime();
+        StackedMergeViewer viewer = (StackedMergeViewer) open(left.toString(), base.toString(), right.toString());
+        long created = System.nanoTime();
+        waitForModel(viewer);
+        long ready = System.nanoTime();
+        MergeModel model = viewer.model();
+        assertEquals(50, model.openConflictCount());
+        assertEquals(150, model.openChangeCount());
+
+        long beforeOps = System.nanoTime();
+        model.accept(model.openConflicts().get(10), Side.LEFT);
+        long oneAccept = System.nanoTime();
+        model.applyNonConflicting(null);
+        long batch = System.nanoTime();
+
+        long constructionMs = (created - start) / 1_000_000;
+        long diffMs = (ready - created) / 1_000_000;
+        long acceptMs = (oneAccept - beforeOps) / 1_000_000;
+        long batchMs = (batch - oneAccept) / 1_000_000;
+        System.out.println("P9 perf: construction=" + constructionMs + "ms diff+model+decorate=" + diffMs
+                           + "ms accept=" + acceptMs + "ms batch(100)=" + batchMs + "ms");
+        assertTrue("opening the viewer must not block: " + constructionMs + "ms", constructionMs < 5_000);
+        assertTrue("diff and model: " + diffMs + "ms", diffMs < 15_000);
+        assertTrue("one accept: " + acceptMs + "ms", acceptMs < 2_000);
+        assertTrue("batch of 100 changes: " + batchMs + "ms", batchMs < 10_000);
     }
 }

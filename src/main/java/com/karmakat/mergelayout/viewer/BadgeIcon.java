@@ -1,6 +1,7 @@
 package com.karmakat.mergelayout.viewer;
 
 import com.intellij.ui.JBColor;
+import com.intellij.ui.scale.JBUIScale;
 import com.intellij.util.ui.JBUI;
 import com.intellij.util.ui.UIUtil;
 
@@ -40,7 +41,7 @@ final class BadgeIcon implements Icon {
             g2.setColor(JBColor.namedColor("Component.borderColor", JBColor.GRAY));
             g2.fillOval(x, y, size, size);
             g2.setColor(UIUtil.getLabelForeground());
-            Font font = g2.getFont().deriveFont(Font.BOLD, JBUI.scale(10f));
+            Font font = g2.getFont().deriveFont(Font.BOLD, JBUIScale.scale(10f));
             g2.setFont(font);
             FontMetrics fm = g2.getFontMetrics();
             g2.drawString(text, x + (size - fm.stringWidth(text)) / 2, y + (size - fm.getHeight()) / 2 + fm.getAscent());

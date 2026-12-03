@@ -38,4 +38,10 @@ intellijPlatform {
             untilBuild = provider { null }
         }
     }
+
+    pluginVerification {
+        ides {
+            create(org.jetbrains.intellij.platform.gradle.IntelliJPlatformType.IntellijIdeaCommunity, providers.gradleProperty("platformVersion"))
+        }
+    }
 }
