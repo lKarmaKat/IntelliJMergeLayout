@@ -83,6 +83,10 @@ Le modèle est inscrit dans chaque tâche en phase 1 ; on peut monter d'un cran 
 - Extension : tests plateforme (`BasePlatformTestCase`) quand possible.
 - Rendu : un agent ne voit pas l'interface. Le dépôt de test se génère via `scripts/make-test-repo.sh` (trois conflits sur `AidCalculator.java` + changements bleu/vert/gris) ; la vérification visuelle est faite par l'utilisateur et listée dans la checklist de la phase 4.
 
+### Maquettes
+
+Chaque fois que l'utilisateur demande une maquette, la proposer **dans les deux thèmes, clair et sombre**, côte à côte (page HTML dans `docs/design/`, ouverte dans le navigateur).
+
 ## 9. Ne pas faire
 
 - Ne pas toucher à la logique Git ni au calcul des conflits d'IntelliJ.
