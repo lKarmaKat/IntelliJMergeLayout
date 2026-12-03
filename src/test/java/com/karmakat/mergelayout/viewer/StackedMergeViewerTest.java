@@ -459,6 +459,8 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         bar.resolvedToggleForTests().doClick(); // the "Resolved" button of the bar
         viewer.model().accept(conflicts.get(0), Side.LEFT);
         assertEquals("the resolved one stays", 3, bar.chipsForTests().getComponentCount());
+        assertTrue("and its pastille is redrawn as resolved", bar.isChipResolvedForTests(0));
+        assertFalse(bar.isChipResolvedForTests(1));
         bar.select(conflicts.get(0), false);
         assertSame(conflicts.get(0), bar.selected());
         bar.resetForTests().doClick();

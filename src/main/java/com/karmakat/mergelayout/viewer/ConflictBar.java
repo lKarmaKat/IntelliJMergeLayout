@@ -203,7 +203,7 @@ final class ConflictBar extends JPanel implements Disposable {
         for (MergeChange c : open) {
             String text = chipText(c);
             texts.add(text);
-            sig.append(text).append(c == selected ? '*' : '|');
+            sig.append(text).append(c.isResolved() ? 'R' : 'o').append(c == selected ? '*' : '|'); // resolved state changes the look
         }
         if (!sig.toString().equals(signature)) {
             signature = sig.toString();
@@ -235,7 +235,7 @@ final class ConflictBar extends JPanel implements Disposable {
         private final int number;
         private final @Nullable String shownName;
         private final String line;
-        private final boolean done;
+        final boolean done;
 
         Chip(String description, MergeChange c, boolean selected) {
             super(description, selected);
@@ -391,6 +391,17 @@ final class ConflictBar extends JPanel implements Disposable {
 
         @Override
         protected void paintComponent(java.awt.Graphics g) {
+            if (!on) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                try {
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2.setColor(com.intellij.ui.JBColor.namedColor("Component.borderColor", com.intellij.ui.JBColor.GRAY));
+                    int arc = JBUI.scale(6);
+                    g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
+                } finally {
+                    g2.dispose();
+                }
+            }
             if (on) {
                 java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
                 try {
@@ -420,6 +431,10 @@ final class ConflictBar extends JPanel implements Disposable {
             }
             super.paintComponent(g);
         }
+    }
+
+    boolean isChipResolvedForTests(int index) {
+        return ((Chip) chips.getComponent(index)).done;
     }
 
     @NotNull JButton resolvedToggleForTests() {
