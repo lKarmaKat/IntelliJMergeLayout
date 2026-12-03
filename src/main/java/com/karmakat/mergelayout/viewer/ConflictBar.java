@@ -221,7 +221,7 @@ final class ConflictBar extends JPanel implements Disposable {
         @Override
         public java.awt.Dimension getPreferredSize() {
             var fm = getFontMetrics(getFont());
-            var sm = getFontMetrics(small());
+            var sm = getFontMetrics(small().deriveFont(java.awt.Font.BOLD));
             int w = JBUI.scale(4) + badgeSize() + JBUI.scale(6);
             if (shownName != null) w += fm.stringWidth(shownName) + JBUI.scale(6);
             w += pillWidth(sm) + JBUI.scale(5);
@@ -273,21 +273,21 @@ final class ConflictBar extends JPanel implements Disposable {
                     x += fm.stringWidth(shownName) + JBUI.scale(6);
                 }
 
-                var sm = getFontMetrics(small());
+                var sm = getFontMetrics(small().deriveFont(java.awt.Font.BOLD));
                 int pw = pillWidth(sm);
                 int ph = JBUI.scale(18);
                 int py = (h - ph) / 2;
-                g2.setColor(com.intellij.ui.ColorUtil.withAlpha(fg, sel ? 0.18 : 0.12));
+                g2.setColor(sel ? accent : com.intellij.ui.JBColor.namedColor("Component.borderColor", com.intellij.ui.JBColor.GRAY)); // same colours as the number
                 g2.fillRoundRect(x, py, pw, ph, ph, ph);
                 // the "lines" icon: three short strokes
-                g2.setColor(com.intellij.util.ui.UIUtil.getContextHelpForeground());
+                g2.setColor(sel ? com.intellij.ui.JBColor.WHITE : fg);
                 g2.setStroke(new java.awt.BasicStroke(JBUI.scale(1.3f), java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
                 int ix = x + JBUI.scale(5);
                 int iy = h / 2 - JBUI.scale(3);
                 g2.drawLine(ix, iy, ix + JBUI.scale(10), iy);
                 g2.drawLine(ix, iy + JBUI.scale(3), ix + JBUI.scale(10), iy + JBUI.scale(3));
                 g2.drawLine(ix, iy + JBUI.scale(6), ix + JBUI.scale(6), iy + JBUI.scale(6));
-                g2.setFont(small());
+                g2.setFont(small().deriveFont(java.awt.Font.BOLD));
                 var sfm = g2.getFontMetrics();
                 g2.drawString(line, ix + JBUI.scale(14), (h - sfm.getHeight()) / 2 + sfm.getAscent());
             }
