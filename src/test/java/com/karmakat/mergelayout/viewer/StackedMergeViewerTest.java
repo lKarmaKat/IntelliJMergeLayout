@@ -65,6 +65,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
             TestDialogManager.setTestDialog(TestDialog.DEFAULT);
             MergeLayoutSettings.getInstance().setLayout(MergeLayoutSettings.Layout.STACKED);
             MergeLayoutSettings.getInstance().setTopMode(MergeLayoutSettings.TopMode.FULL_FILE);
+            MergeLayoutSettings.getInstance().setShowResolved(false);
         }
         finally {
             super.tearDown();
@@ -409,7 +410,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
         var actions = lastToolbar.toolbarActions;
-        assertEquals("previous, next, targeted toggle, apply, auto, gear, show-all toggle, show-resolved toggle, pastille style", 9, actions.size());
+        assertEquals("previous, next, targeted toggle, apply, auto, gear, show-all toggle, pastille style", 8, actions.size());
         var previous = actions.get(0);
         var next = actions.get(1);
         var changes = viewer.model().openChanges();
@@ -455,7 +456,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         waitForModel(viewer);
         ConflictBar bar = viewer.conflictBarForTests();
         var conflicts = viewer.model().openConflicts();
-        bar.setShowResolved(true);
+        bar.resolvedToggleForTests().doClick(); // the "Resolved" button of the bar
         viewer.model().accept(conflicts.get(0), Side.LEFT);
         assertEquals("the resolved one stays", 3, bar.chipsForTests().getComponentCount());
         bar.select(conflicts.get(0), false);

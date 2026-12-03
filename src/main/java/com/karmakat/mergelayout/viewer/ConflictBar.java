@@ -36,6 +36,7 @@ final class ConflictBar extends JPanel implements Disposable {
     private final @Nullable Project project;
     private final JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
     private final JButton reset = new FlatButton(MergeLayoutBundle.message("action.reset"));
+    private final FlatButton resolvedToggle = new FlatButton(MergeLayoutBundle.message("bar.resolved"));
     private final Runnable removeListener;
     private @Nullable MergeChange selected;
     private @Nullable java.util.function.Consumer<MergeChange> onReveal;
@@ -53,12 +54,19 @@ final class ConflictBar extends JPanel implements Disposable {
         scroll.setBorder(JBUI.Borders.empty());
         add(scroll, BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
-        for (JButton b : List.of(reset)) {
+        resolvedToggle.setIcon(com.intellij.icons.AllIcons.Actions.Show);
+        resolvedToggle.setToolTipText(MergeLayoutBundle.message("action.showresolved.description"));
+        for (JButton b : List.of(reset, resolvedToggle)) {
             b.getAccessibleContext().setAccessibleName(b.getText());
             buttons.add(b);
         }
         add(buttons, BorderLayout.EAST);
         setBorder(JBUI.Borders.empty(0, 4));
+        resolvedToggle.addActionListener(e -> {
+            boolean on = !showResolved;
+            com.karmakat.mergelayout.settings.MergeLayoutSettings.getInstance().setShowResolved(on);
+            setShowResolved(on);
+        });
         reset.addActionListener(e -> {
             MergeChange target = resetTarget();
             if (target != null) model.reset(target);
@@ -163,6 +171,7 @@ final class ConflictBar extends JPanel implements Disposable {
     void setShowResolved(boolean value) {
         if (showResolved == value) return;
         showResolved = value;
+        resolvedToggle.setOn(value);
         signature = "";
         rebuild();
     }
@@ -351,6 +360,12 @@ final class ConflictBar extends JPanel implements Disposable {
     /** Flat button with the same hover and pressed feedback as the toolbar buttons. */
     private static final class FlatButton extends JButton {
         private boolean hovered;
+        private boolean on;
+
+        void setOn(boolean value) {
+            on = value;
+            repaint();
+        }
 
         FlatButton(String text) {
             super(text);
@@ -376,6 +391,20 @@ final class ConflictBar extends JPanel implements Disposable {
 
         @Override
         protected void paintComponent(java.awt.Graphics g) {
+            if (on) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                try {
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    java.awt.Color accent = com.intellij.util.ui.JBUI.CurrentTheme.Focus.focusColor();
+                    int arc = JBUI.scale(6);
+                    g2.setColor(com.intellij.ui.ColorUtil.withAlpha(accent, 0.22));
+                    g2.fillRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
+                    g2.setColor(accent);
+                    g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, arc, arc);
+                } finally {
+                    g2.dispose();
+                }
+            }
             if (isEnabled() && (hovered || getModel().isPressed())) {
                 java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
                 try {
@@ -391,6 +420,10 @@ final class ConflictBar extends JPanel implements Disposable {
             }
             super.paintComponent(g);
         }
+    }
+
+    @NotNull JButton resolvedToggleForTests() {
+        return resolvedToggle;
     }
 
     @NotNull JButton resetForTests() {
