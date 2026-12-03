@@ -9,6 +9,14 @@ import java.util.List;
  * {@code '\n'} keeping a trailing empty line, so {@code "a\nb\n"} has three lines.
  */
 public interface ResultText {
-    /** Replaces lines {@code [startLine, endLine)} by {@code lines} (which may be empty or longer). */
+    /**
+     * Replaces lines {@code [startLine, endLine)} by {@code lines} (which may be empty or longer), as if the
+     * list of lines were edited: the text keeps exactly one newline between two consecutive lines.
+     *
+     * <p>Implementations backed by a document must therefore also add or remove the newline that separates
+     * the replaced block from its neighbour when the block touches the end of the text (deleting the last
+     * lines removes the newline before them; appending after the last line adds one). To be verified against
+     * {@link InMemoryResultText} in the P2 tests.
+     */
     void replaceLines(int startLine, int endLine, @NotNull List<String> lines);
 }

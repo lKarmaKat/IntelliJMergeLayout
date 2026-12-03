@@ -146,11 +146,17 @@ public final class MergeModel {
         if (applyingOwnEdit) return;
         int delta = newLineCount - (endLine - startLine);
         boolean insertion = startLine == endLine;
+        int previousEnd = 0;
         for (MergeChange c : changes) {
             LineRange r = c.result();
             int start = mapBoundary(r.start(), startLine, endLine, newLineCount, delta, insertion, true, r.isEmpty());
             int end = mapBoundary(r.end(), startLine, endLine, newLineCount, delta, insertion, false, r.isEmpty());
-            c.setResult(new LineRange(start, Math.max(start, end)));
+            // An edit overlapping several changes can map their boundaries onto each other:
+            // keep the ranges sorted and disjoint, which every later operation relies on.
+            start = Math.max(start, previousEnd);
+            end = Math.max(start, end);
+            c.setResult(new LineRange(start, end));
+            previousEnd = end;
         }
     }
 

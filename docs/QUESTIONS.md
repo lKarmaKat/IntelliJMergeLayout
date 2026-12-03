@@ -49,3 +49,9 @@ L'utilisateur a laissé l'agent travailler en autonomie, séquentiellement, sans
 ## Process en autonomie (2026-12-03)
 
 Pour limiter le coût sous autonomie complète, la revue par l'agent reviewer est faite **par slice** (et par tâche seulement si elle touche le threading ou un risque élevé), au lieu de chaque tâche. La slice P0 (spike documentaire + tests de preuve) est auto-vérifiée sans reviewer. Un seul agent à la fois.
+
+## Revue P1 : points consignés
+
+- Une édition manuelle de l'utilisateur dans une zone déjà résolue (APPLIED_*) la laisse « résolue » alors que son contenu n'est plus la version choisie. Choix : on ne re-ouvre pas automatiquement (comportement proche du natif) ; la provenance (P7) devra le signaler.
+- `ThreeWayDiffer` reste dans le package `model` : c'est le seul pont vers l'API publique de la plateforme, vérifié par `ModelPurityTest`.
+- Le contrat `ResultText` pour les bornes de fin de document est documenté ; l'implémentation sur `Document` (P2) devra être comparée à `InMemoryResultText` par un test de propriété.

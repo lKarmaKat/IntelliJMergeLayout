@@ -228,6 +228,60 @@ public class MergeModelTest {
     }
 
     @Test
+    public void anEditOverlappingSeveralChangesKeepsTheRangesSortedAndDisjoint() {
+        Fixture f = threeConflicts(); // results: [1,2) [3,5) [6,7)
+        MergeModel m = f.model(f.baseResult());
+        m.onResultLinesReplaced(1, 4, 1); // covers the end of change 0 and the start of change 1
+        assertSortedAndDisjoint(m, 6);
+
+        Fixture g = threeConflicts();
+        MergeModel n = g.model(g.baseResult());
+        n.onResultLinesReplaced(1, 7, 2); // covers all three changes
+        assertSortedAndDisjoint(n, 5);
+    }
+
+    @Test
+    public void adjacentZonesWithoutSeparator() {
+        Fixture f = new Fixture().keep("a")
+                .zone(new Zone(l("L1"), l("B1"), l("R1")))
+                .zone(new Zone(l("L2", "L2b"), l("B2"), l("R2")))
+                .keep("z");
+        InMemoryResultText result = f.baseResult();
+        MergeModel m = f.model(result);
+        assertEquals(new LineRange(1, 2), m.changes().get(0).result());
+        assertEquals(new LineRange(2, 3), m.changes().get(1).result());
+
+        m.accept(m.changes().get(1), Side.LEFT);
+        m.accept(m.changes().get(0), Side.RIGHT);
+        assertEquals("a\nR1\nL2\nL2b\nz", result.text());
+        assertSortedAndDisjoint(m, 5);
+    }
+
+    @Test
+    public void emptyTextsAndEmptyResultRanges() {
+        // An empty file is one empty line (platform convention); the left side wrote "L" into it.
+        Fixture f = new Fixture().zone(new Zone(l("L"), l(""), l("")));
+        InMemoryResultText result = new InMemoryResultText("");
+        MergeModel m = f.model(result);
+        assertEquals(1, m.changes().get(0).result().length());
+        m.accept(m.changes().get(0), Side.LEFT);
+        assertEquals("L", result.text());
+        m.reset(m.changes().get(0));
+        assertEquals("", result.text());
+
+        // an empty result range next to another change
+        Fixture g = new Fixture().keep("a")
+                .zone(new Zone(l("added"), l(), l()))
+                .zone(new Zone(l("L"), l("B"), l("R")))
+                .keep("b");
+        InMemoryResultText r2 = g.baseResult();
+        MergeModel m2 = g.model(r2);
+        m2.accept(m2.changes().get(0), Side.LEFT);
+        m2.accept(m2.changes().get(1), Side.RIGHT);
+        assertEquals("a\nadded\nR\nb", r2.text());
+    }
+
+    @Test
     public void editsMadeByTheModelAreNotCountedTwice() {
         Fixture f = threeConflicts();
         InMemoryResultText inner = f.baseResult();
@@ -267,6 +321,59 @@ public class MergeModelTest {
                 }
                 assertConsistent(f, m, result);
             }
+        }
+    }
+
+    @Test
+    public void randomUserEditsAndOperationsNeverCorruptTheRanges() {
+        Random random = new Random(7);
+        for (int round = 0; round < 200; round++) {
+            Fixture f = new Fixture().keep("start");
+            int zones = 1 + random.nextInt(5);
+            for (int z = 0; z < zones; z++) {
+                f.zone(new Zone(randomLines(random, "L" + z), randomLines(random, "B" + z), randomLines(random, "R" + z)));
+                if (random.nextBoolean()) f.keep("sep" + z); // zones may be adjacent
+            }
+            InMemoryResultText result = f.baseResult();
+            MergeModel[] holder = new MergeModel[1];
+            ResultText reporting = (s, e, lines) -> {
+                result.replaceLines(s, e, lines);
+                holder[0].onResultLinesReplaced(s, e, lines.size());
+            };
+            MergeModel m = new MergeModel(f.left, f.base, f.right, f.fragments, reporting);
+            holder[0] = m;
+            if (m.changes().isEmpty()) continue;
+
+            for (int step = 0; step < 30; step++) {
+                if (random.nextInt(3) == 0) {
+                    int s = random.nextInt(result.lineCount() + 1);
+                    int e = Math.min(result.lineCount(), s + random.nextInt(4));
+                    List<String> typed = randomLines(random, "typed");
+                    // a user edit: the document changes, then the model is told
+                    result.replaceLines(s, e, typed);
+                    m.onResultLinesReplaced(s, e, typed.size());
+                }
+                else {
+                    MergeChange c = m.changes().get(random.nextInt(m.changes().size()));
+                    switch (random.nextInt(4)) {
+                        case 0 -> m.accept(c, Side.LEFT);
+                        case 1 -> m.accept(c, Side.RIGHT);
+                        case 2 -> m.ignore(c);
+                        default -> m.reset(c);
+                    }
+                }
+                assertSortedAndDisjoint(m, result.lineCount());
+            }
+        }
+    }
+
+    private static void assertSortedAndDisjoint(MergeModel m, int lineCount) {
+        int previousEnd = 0;
+        for (MergeChange c : m.changes()) {
+            LineRange r = c.result();
+            assertTrue("change " + c.index() + " " + r + " starts before " + previousEnd, r.start() >= previousEnd);
+            assertTrue("change " + c.index() + " " + r + " ends after the text (" + lineCount + " lines)", r.end() <= lineCount);
+            previousEnd = r.end();
         }
     }
 

@@ -6,7 +6,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/** Line splitting shared by the model and its tests (same convention as the platform documents). */
+/**
+ * Line splitting shared by the model and its tests (same convention as the platform documents). Texts must use
+ * {@code '\n'} only, as {@code Document.getText()} does; test fixtures are checked out with LF (.gitattributes).
+ */
 public final class Lines {
     private Lines() {
     }
