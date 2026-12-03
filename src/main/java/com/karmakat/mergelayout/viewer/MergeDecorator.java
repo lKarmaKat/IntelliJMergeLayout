@@ -81,9 +81,12 @@ final class MergeDecorator implements Disposable {
         clear();
         for (MergeChange change : model.changes()) {
             if (change.provenance() != null) addProvenance(change, change.provenance());
-            if (change.isResolved()) continue;
-            if (change.affects(Side.LEFT)) decorateSide(left, Side.LEFT, change);
-            if (change.affects(Side.RIGHT)) decorateSide(right, Side.RIGHT, change);
+            // A resolved change keeps its Left/Right marks (dimmed, accept arrows only): one side can be taken and
+            // pieces of the other still imported afterwards. The Result mark goes away.
+            boolean resolved = change.isResolved();
+            if (change.affects(Side.LEFT)) decorateSide(left, Side.LEFT, change, resolved);
+            if (change.affects(Side.RIGHT)) decorateSide(right, Side.RIGHT, change, resolved);
+            if (resolved) continue;
             draw(result, change.result(), change.resultKind());
             if (change.isConflict()) {
                 addBadge(left, change, change.left());
@@ -93,13 +96,18 @@ final class MergeDecorator implements Disposable {
         }
     }
 
-    private void decorateSide(@NotNull EditorEx editor, @NotNull Side side, @NotNull MergeChange change) {
+    private void decorateSide(@NotNull EditorEx editor, @NotNull Side side, @NotNull MergeChange change, boolean resolved) {
         LineRange range = side == Side.LEFT ? change.left() : change.right();
-        draw(editor, range, change.kindOn(side));
-        addIcons(editor, side, change, range);
+        draw(editor, range, change.kindOn(side), resolved);
+        addIcons(editor, side, change, range, !resolved);
+        if (resolved && change.isConflict()) addBadge(editor, change, range);
     }
 
     private void draw(@NotNull EditorEx editor, @NotNull LineRange range, @NotNull ChangeKind kind) {
+        draw(editor, range, kind, false);
+    }
+
+    private void draw(@NotNull EditorEx editor, @NotNull LineRange range, @NotNull ChangeKind kind, boolean dimmed) {
         Document document = editor.getDocument();
         MarkupModel markup = editor.getMarkupModel();
         TextDiffType type = diffType(kind);
@@ -110,15 +118,15 @@ final class MergeDecorator implements Disposable {
             int line = Math.min(range.start(), lineCount - 1);
             int offset = document.getTextLength() == 0 ? 0 : document.getLineStartOffset(line);
             RangeHighlighter h = markup.addRangeHighlighter(offset, offset, LAYER, null, HighlighterTargetArea.LINES_IN_RANGE);
-            h.setLineSeparatorColor(type.getColor(editor));
+            h.setLineSeparatorColor(dimmed ? type.getIgnoredColor(editor) : type.getColor(editor));
             h.setLineSeparatorPlacement(atEnd ? SeparatorPlacement.BOTTOM : SeparatorPlacement.TOP);
             track(markup, h);
             return;
         }
         int start = document.getLineStartOffset(Math.min(range.start(), lineCount - 1));
         int end = document.getLineEndOffset(Math.min(range.end(), lineCount) - 1);
-        TextAttributes attributes = new TextAttributes(null, type.getColor(editor), null, null, java.awt.Font.PLAIN);
-        attributes.setErrorStripeColor(type.getMarkerColor(editor));
+        TextAttributes attributes = new TextAttributes(null, dimmed ? type.getIgnoredColor(editor) : type.getColor(editor), null, null, java.awt.Font.PLAIN);
+        attributes.setErrorStripeColor(dimmed ? type.getIgnoredColor(editor) : type.getMarkerColor(editor));
         track(markup, markup.addRangeHighlighter(start, end, LAYER, attributes, HighlighterTargetArea.LINES_IN_RANGE));
     }
 
@@ -131,7 +139,7 @@ final class MergeDecorator implements Disposable {
         };
     }
 
-    private void addIcons(@NotNull EditorEx editor, @NotNull Side side, @NotNull MergeChange change, @NotNull LineRange range) {
+    private void addIcons(@NotNull EditorEx editor, @NotNull Side side, @NotNull MergeChange change, @NotNull LineRange range, boolean withIgnore) {
         Document document = editor.getDocument();
         int lineCount = Math.max(1, document.getLineCount());
         int line = Math.min(range.start(), lineCount - 1);
@@ -139,7 +147,7 @@ final class MergeDecorator implements Disposable {
         Icon accept = side == Side.LEFT ? AllIcons.Diff.ArrowRightDown : AllIcons.Diff.ArrowLeftDown;
         String acceptTip = MergeLayoutBundle.message(side == Side.LEFT ? "tooltip.accept.left" : "tooltip.accept.right");
         addIcon(editor, offset, new IconRenderer(accept, acceptTip, () -> model.accept(change, side)));
-        addIcon(editor, offset, new IconRenderer(AllIcons.Diff.Remove, MergeLayoutBundle.message("tooltip.ignore"), () -> model.ignore(change)));
+        if (withIgnore) addIcon(editor, offset, new IconRenderer(AllIcons.Diff.Remove, MergeLayoutBundle.message("tooltip.ignore"), () -> model.ignore(change)));
     }
 
     /** "»" (from Left) or "«" (from Right) on the first line of a resolved block in the Result (FR-9). */

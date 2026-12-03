@@ -34,6 +34,8 @@ final class TargetedView implements Disposable {
     private final List<FoldRegion> folds = new ArrayList<>();
     private final List<EditorEx> foldOwners = new ArrayList<>();
     private boolean enabled;
+    private boolean showAll;
+    private java.util.function.Supplier<List<MergeChange>> allChanges = List::of;
     private @Nullable MergeChange shown;
     private String bandText = "";
 
@@ -57,6 +59,22 @@ final class TargetedView implements Disposable {
         if (enabled == value) return;
         enabled = value;
         synchronizer.setActive(!value);
+        refresh();
+    }
+
+    /** Where to read every change from, for the "keep all changes visible" scope. */
+    void setChangeSource(@NotNull java.util.function.Supplier<List<MergeChange>> source) {
+        allChanges = source;
+    }
+
+    boolean isShowAll() {
+        return showAll;
+    }
+
+    /** true: only the unchanged code between changes is folded, so every conflict keeps its number and arrows. */
+    void setShowAll(boolean value) {
+        if (showAll == value) return;
+        showAll = value;
         refresh();
     }
 
@@ -90,26 +108,56 @@ final class TargetedView implements Disposable {
         band.setVisible(enabled && shown != null); // never an empty band
         band.repaint();
         if (!enabled || shown == null) return;
-        fold(left, shown.left());
-        fold(right, shown.right());
+        fold(left, false);
+        fold(right, true);
         scrollTopToBottom(left, shown.left());
         scrollTopToBottom(right, shown.right());
         anchorResult(shown.result());
     }
 
-    private void fold(@NotNull EditorEx editor, @NotNull LineRange zone) {
+    private void fold(@NotNull EditorEx editor, boolean rightSide) {
         var document = editor.getDocument();
+        if (document.getTextLength() == 0 || shown == null) return;
         int total = Math.max(1, document.getLineCount());
-        LineRange window = ContextWindow.of(zone, total, ContextWindow.DEFAULT_CONTEXT);
-        if (document.getTextLength() == 0) return;
+        List<LineRange> zones = new ArrayList<>();
+        if (showAll) {
+            for (MergeChange c : allChanges.get()) zones.add(rightSide ? c.right() : c.left());
+        }
+        else {
+            zones.add(rightSide ? shown.right() : shown.left());
+        }
+        List<LineRange> windows = merge(zones, total);
         editor.getFoldingModel().runBatchFoldingOperation(() -> {
-            if (window.start() > 0) {
-                addFold(editor, 0, document.getLineStartOffset(window.start()));
+            int previousEnd = 0; // first line not yet accounted for
+            for (LineRange w : windows) {
+                if (w.start() > previousEnd) {
+                    if (previousEnd == 0) addFold(editor, 0, document.getLineStartOffset(w.start()));
+                    else addFold(editor, document.getLineEndOffset(previousEnd - 1), document.getLineEndOffset(w.start() - 1));
+                }
+                previousEnd = Math.max(previousEnd, w.end());
             }
-            if (window.end() < total) {
-                addFold(editor, document.getLineEndOffset(window.end() - 1), document.getTextLength());
+            if (previousEnd < total) {
+                addFold(editor, document.getLineEndOffset(previousEnd - 1), document.getTextLength());
             }
         });
+    }
+
+    /** Context windows of the zones, sorted, with overlapping or touching ones joined. */
+    private static @NotNull List<LineRange> merge(@NotNull List<LineRange> zones, int total) {
+        List<LineRange> windows = new ArrayList<>();
+        for (LineRange z : zones) windows.add(ContextWindow.of(z, total, ContextWindow.DEFAULT_CONTEXT));
+        windows.sort(java.util.Comparator.comparingInt(LineRange::start));
+        List<LineRange> merged = new ArrayList<>();
+        for (LineRange w : windows) {
+            if (!merged.isEmpty() && w.start() <= merged.get(merged.size() - 1).end()) {
+                LineRange last = merged.remove(merged.size() - 1);
+                merged.add(new LineRange(last.start(), Math.max(last.end(), w.end())));
+            }
+            else {
+                merged.add(w);
+            }
+        }
+        return merged;
     }
 
     private void addFold(@NotNull EditorEx editor, int start, int end) {

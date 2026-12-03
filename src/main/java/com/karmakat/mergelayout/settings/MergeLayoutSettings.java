@@ -28,6 +28,8 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
     public static final class State {
         public Layout layout = Layout.STACKED;
         public TopMode topMode = TopMode.FULL_FILE;
+        /** Targeted mode: keep every change visible (fold only unchanged code) instead of only the selected conflict. */
+        public boolean showAllChanges = true;
     }
 
     private State state = new State();
@@ -42,6 +44,14 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
 
     public @NotNull TopMode getTopMode() {
         return state.topMode == null ? TopMode.FULL_FILE : state.topMode;
+    }
+
+    public boolean isShowAllChanges() {
+        return state.showAllChanges;
+    }
+
+    public void setShowAllChanges(boolean value) {
+        state.showAllChanges = value;
     }
 
     public void setTopMode(@NotNull TopMode mode) {

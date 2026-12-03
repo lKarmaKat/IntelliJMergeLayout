@@ -329,11 +329,12 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
 
         MergeChange conflict = model.changes().stream().filter(c -> c.type() == ChangeType.CONFLICT).findFirst().orElseThrow();
         model.accept(conflict, Side.LEFT);
-        assertEquals(38 - 10 + 1, viewer.highlighterCountForTests());
+        // a resolved conflict keeps its dimmed Left/Right zone, accept arrow and badge (3 each side), plus the provenance mark
+        assertEquals(38 - 10 + 1 + 6, viewer.highlighterCountForTests());
         model.reset(conflict);
         assertEquals(38, viewer.highlighterCountForTests());
         model.ignore(conflict);
-        assertEquals(38 - 10, viewer.highlighterCountForTests());
+        assertEquals(38 - 10 + 6, viewer.highlighterCountForTests());
     }
 
     public void testContextMenuActionsActOnTheChangeUnderTheCaret() throws Exception {
@@ -408,7 +409,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
         var actions = lastToolbar.toolbarActions;
-        assertEquals("previous, next, targeted toggle, apply, auto, gear", 6, actions.size());
+        assertEquals("previous, next, targeted toggle, apply, auto, gear, show-all toggle", 7, actions.size());
         var previous = actions.get(0);
         var next = actions.get(1);
         var changes = viewer.model().openChanges();
@@ -537,6 +538,24 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         viewer.resultEditor().getCaretModel().moveToLogicalPosition(new com.intellij.openapi.editor.LogicalPosition(Math.max(0, plain.result().start() - 1), 0));
         next.actionPerformed(com.intellij.testFramework.TestActionEvent.createTestEvent(next));
         assertSame("a blue/green change never takes the red band", shown, targeted.shown());
+    }
+
+    public void testShowAllKeepsEveryConflictVisibleInTargetedMode() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        TargetedView targeted = viewer.targetedViewForTests();
+        targeted.setEnabled(true);
+        var doc = viewer.leftEditor().getDocument();
+        var folding = viewer.leftEditor().getFoldingModel();
+        targeted.setShowAll(true);
+        for (MergeChange c : viewer.model().openConflicts()) {
+            assertFalse("conflict " + c.conflictNumber() + " stays visible with its number and arrows",
+                        folding.isOffsetCollapsed(doc.getLineStartOffset(c.left().start())));
+        }
+        targeted.setShowAll(false);
+        boolean someHidden = viewer.model().openConflicts().stream()
+                .anyMatch(c -> folding.isOffsetCollapsed(doc.getLineStartOffset(c.left().start())));
+        assertTrue("only the selected conflict stays visible when the scope is narrowed", someHidden);
     }
 
     public void testTheToggleWritesTheSetting() throws Exception {

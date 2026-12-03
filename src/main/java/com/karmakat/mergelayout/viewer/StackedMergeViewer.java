@@ -125,6 +125,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             top.setAndLoadSplitterProportionKey("MergeLayout.topSplitter");
             stacked.setAndLoadSplitterProportionKey("MergeLayout.stackedSplitter");
             root = stacked;
+            installUndoRedo(stacked);
 
             cancelAction = resolveAction(MergeResult.CANCEL);
             leftAction = resolveAction(MergeResult.LEFT);
@@ -209,6 +210,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         navigation.add(BatchActions.applyNonConflicting(this::model));
         navigation.add(BatchActions.resolveAutomatically(this::model));
         navigation.add(BatchActions.layoutMenu());
+        navigation.add(new ShowAllToggle());
         components.toolbarActions = navigation;
         components.closeHandler = () -> confirmExit(true);
         try {
@@ -269,6 +271,53 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         else modelListeners.add(listener);
     }
 
+    /**
+     * Undo / Redo from anywhere in the viewer. The Left and Right editors show other documents, so the platform's own
+     * Ctrl+Z would look for undo steps there (and find none) after an accept arrow was clicked in one of them; this
+     * routes the keys to the Result's history, where every accept / ignore / reset is recorded. The shortcuts come from
+     * the user's keymap.
+     */
+    private void installUndoRedo(@NotNull JComponent target) {
+        var actions = com.intellij.openapi.actionSystem.ActionManager.getInstance();
+        for (boolean undo : new boolean[]{true, false}) {
+            var original = actions.getAction(undo ? com.intellij.openapi.actionSystem.IdeActions.ACTION_UNDO
+                                                  : com.intellij.openapi.actionSystem.IdeActions.ACTION_REDO);
+            if (original == null) continue;
+            new com.intellij.openapi.project.DumbAwareAction() {
+                @Override
+                public @NotNull com.intellij.openapi.actionSystem.ActionUpdateThread getActionUpdateThread() {
+                    return com.intellij.openapi.actionSystem.ActionUpdateThread.EDT;
+                }
+
+                @Override
+                public void update(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e) {
+                    var manager = undoManager();
+                    var fileEditor = resultFileEditor();
+                    e.getPresentation().setEnabled(manager != null && fileEditor != null
+                                                   && (undo ? manager.isUndoAvailable(fileEditor) : manager.isRedoAvailable(fileEditor)));
+                }
+
+                @Override
+                public void actionPerformed(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e) {
+                    var manager = undoManager();
+                    var fileEditor = resultFileEditor();
+                    if (manager == null || fileEditor == null) return;
+                    if (undo) manager.undo(fileEditor);
+                    else manager.redo(fileEditor);
+                }
+            }.registerCustomShortcutSet(original.getShortcutSet(), target, disposable);
+        }
+    }
+
+    private @Nullable com.intellij.openapi.command.undo.UndoManager undoManager() {
+        return project == null ? com.intellij.openapi.command.undo.UndoManager.getGlobalInstance()
+                               : com.intellij.openapi.command.undo.UndoManager.getInstance(project);
+    }
+
+    private @Nullable com.intellij.openapi.fileEditor.FileEditor resultFileEditor() {
+        return resultEditor.isDisposed() ? null : com.intellij.openapi.fileEditor.impl.text.TextEditorProvider.getInstance().getTextEditor(resultEditor);
+    }
+
     private void showTargeted(@NotNull MergeChange change) {
         TargetedView view = targeted;
         ConflictBar bar = conflictBar;
@@ -301,6 +350,30 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             if (targeted == null) return;
             MergeLayoutSettings.getInstance().setTopMode(state ? MergeLayoutSettings.TopMode.TARGETED : MergeLayoutSettings.TopMode.FULL_FILE);
             targeted.setEnabled(state);
+        }
+    }
+
+    /** Toolbar toggle (targeted mode): keep every conflict visible, with its number and arrows; only unchanged code is folded. */
+    private final class ShowAllToggle extends com.intellij.openapi.actionSystem.ToggleAction implements com.intellij.openapi.project.DumbAware {
+        ShowAllToggle() {
+            super(MergeLayoutBundle.message("action.showall"), MergeLayoutBundle.message("action.showall.description"),
+                  com.intellij.icons.AllIcons.Actions.Expandall);
+        }
+
+        @Override
+        public @NotNull com.intellij.openapi.actionSystem.ActionUpdateThread getActionUpdateThread() {
+            return com.intellij.openapi.actionSystem.ActionUpdateThread.EDT;
+        }
+
+        @Override
+        public boolean isSelected(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e) {
+            return MergeLayoutSettings.getInstance().isShowAllChanges();
+        }
+
+        @Override
+        public void setSelected(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e, boolean state) {
+            MergeLayoutSettings.getInstance().setShowAllChanges(state);
+            if (targeted != null) targeted.setShowAll(state);
         }
     }
 
@@ -396,6 +469,8 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             Disposer.register(disposable, bar);
             TargetedView view = new TargetedView(leftEditor, resultEditor, rightEditor, synchronizer);
             Disposer.register(disposable, view);
+            view.setChangeSource(created::changes);
+            view.setShowAll(MergeLayoutSettings.getInstance().isShowAllChanges());
             targeted = view;
             bar.setOnReveal(this::showTargeted);
             Runnable removeTargetedListener = created.addChangeListener(() -> {
