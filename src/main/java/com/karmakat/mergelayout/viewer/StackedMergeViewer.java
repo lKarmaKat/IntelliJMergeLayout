@@ -320,6 +320,11 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     }
 
     @TestOnly
+    int refreshCountForTests() {
+        return decorators == null ? 0 : decorators.refreshCountForTests();
+    }
+
+    @TestOnly
     int highlighterCountForTests() {
         return decorators == null ? 0 : decorators.highlighterCount();
     }

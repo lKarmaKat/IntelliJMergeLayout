@@ -54,6 +54,10 @@ Un agent ne voit pas l'interface : cette liste est à dérouler par l'utilisateu
 - [ ] Menu engrenage : entrée Stacked / Columns, prise en compte à la fusion suivante.
 - [ ] Fichier binaire, fichier très gros, fichier sans conflit : aucun blocage, repli propre avec notification discrète.
 
+## Thème (FR-10)
+
+- [ ] Changer de thème (clair ↔ sombre, ou schéma de couleurs) fichier de merge ouvert : surlignages, pastilles et bande se redessinent avec les nouvelles couleurs.
+
 ## Performance et langue (NFR-5, NFR-8)
 
 - [ ] Fichier de ~10 000 lignes : ouverture et défilement fluides.

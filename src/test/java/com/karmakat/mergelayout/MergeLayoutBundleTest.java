@@ -38,6 +38,18 @@ public class MergeLayoutBundleTest {
     }
 
     @Test
+    public void messagesWithParametersHaveNoSingleQuote() throws Exception {
+        // MessageFormat treats ' as a quote: it would swallow text in a message that has {n} parameters
+        for (String name : new String[]{"/messages/MergeLayoutBundle.properties", "/messages/MergeLayoutBundle_fr.properties"}) {
+            Properties p = load(name);
+            for (String key : p.stringPropertyNames()) {
+                String value = p.getProperty(key);
+                if (value.contains("{")) assertTrue(name + " " + key, !value.contains("'"));
+            }
+        }
+    }
+
+    @Test
     public void placeholdersMatchBetweenLanguages() throws Exception {
         Properties en = load("/messages/MergeLayoutBundle.properties");
         Properties fr = load("/messages/MergeLayoutBundle_fr.properties");

@@ -729,4 +729,16 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         assertTrue("one accept: " + acceptMs + "ms", acceptMs < 2_000);
         assertTrue("batch of 100 changes: " + batchMs + "ms", batchMs < 10_000);
     }
+
+    public void testDecorationsAreRedrawnWhenTheColourSchemeChanges() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        int before = viewer.refreshCountForTests();
+        int highlighters = viewer.highlighterCountForTests();
+        com.intellij.openapi.application.ApplicationManager.getApplication().getMessageBus()
+                .syncPublisher(com.intellij.openapi.editor.colors.EditorColorsManager.TOPIC)
+                .globalSchemeChange(com.intellij.openapi.editor.colors.EditorColorsManager.getInstance().getGlobalScheme());
+        assertTrue("redrawn after a scheme change", viewer.refreshCountForTests() > before);
+        assertEquals(highlighters, viewer.highlighterCountForTests());
+    }
 }

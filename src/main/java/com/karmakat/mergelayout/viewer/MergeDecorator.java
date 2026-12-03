@@ -57,6 +57,10 @@ final class MergeDecorator implements Disposable {
         right.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, right, ChangeActions.Where.RIGHT)));
         result.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, result, ChangeActions.Where.RESULT)));
         removeListener = model.addChangeListener(this::refresh);
+        // the diff colours depend on the colour scheme: redraw when the theme or scheme changes
+        com.intellij.openapi.application.ApplicationManager.getApplication().getMessageBus().connect(this)
+                .subscribe(com.intellij.openapi.editor.colors.EditorColorsManager.TOPIC,
+                           (com.intellij.openapi.editor.colors.EditorColorsListener) scheme -> refresh());
         refresh();
     }
 
@@ -65,8 +69,15 @@ final class MergeDecorator implements Disposable {
         return highlighters.size();
     }
 
+    private int refreshCount;
+
+    int refreshCountForTests() {
+        return refreshCount;
+    }
+
     void refresh() {
         if (disposed) return;
+        refreshCount++;
         clear();
         for (MergeChange change : model.changes()) {
             if (change.provenance() != null) addProvenance(change, change.provenance());

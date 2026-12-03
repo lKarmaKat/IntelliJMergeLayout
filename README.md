@@ -37,7 +37,7 @@ Aucune classe interne de la plateforme n'est utilisée (`verifyPlugin` : compati
 ## Vérification et empaquetage
 
 ```
-./gradlew test            # 76 tests, dont 10 000 lignes en < 1 s
+./gradlew test            # 78 tests ; fichier de 10 000 lignes : ouverture ~0,2 s, calcul ~0,1 s, un Accept ~10 ms (mesuré en test, bornes larges)
 ./gradlew buildPlugin     # build/distributions/merge-layout-0.1.0.zip
 ./gradlew verifyPlugin    # compatibilité avec IntelliJ IDEA 2025.2
 ```
