@@ -52,6 +52,15 @@ final class ConflictBar extends JPanel implements Disposable {
         this.right = right;
         JBScrollPane scroll = new JBScrollPane(chips, ScrollPaneConstants.VERTICAL_SCROLLBAR_NEVER, ScrollPaneConstants.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         scroll.setBorder(JBUI.Borders.empty());
+        // The mouse wheel scrolls the pastilles sideways (there is no vertical scrolling here); it works over a pastille too.
+        scroll.setWheelScrollingEnabled(false);
+        scroll.addMouseWheelListener(e -> {
+            var bar = scroll.getHorizontalScrollBar();
+            int delta = (int) Math.round(e.getPreciseWheelRotation() * JBUI.scale(40));
+            if (delta == 0) delta = e.getWheelRotation() < 0 ? -1 : 1;
+            bar.setValue(bar.getValue() + delta);
+            e.consume();
+        });
         add(scroll, BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
         resolvedToggle.setIcon(com.intellij.icons.AllIcons.Actions.Show);
