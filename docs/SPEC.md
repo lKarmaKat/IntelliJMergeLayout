@@ -33,7 +33,7 @@ Conséquence : tout le travail de données (récupération des versions, calcul 
 ## 4. Approche technique
 
 ### Décision
-Approche « hack du viewer existant » : un `MergeTool` enregistré en premier (point d'extension public `com.intellij.diff.merge.MergeTool`, `order="first"`) prend en charge les `TextMergeRequest`, crée le viewer de merge natif puis réarrange ses composants Swing. **Correction 2026-12-03 (spike S1-1) :** `DiffExtension.onViewerCreated` n'est appelé que par `DiffRequestProcessor` ; le merge passe par `MergeRequestProcessor`, qui ne l'appelle jamais (voir `docs/spike-S1.md`) : Left et Right en haut dans un splitter horizontal, Result en bas dans un splitter vertical. Les mêmes éditeurs sont réutilisés, donc couleurs, icônes de marge, navigation et bouton Apply continuent de fonctionner sans être réécrits.
+Approche « hack du viewer existant » : un `MergeTool` enregistré en premier (point d'extension public `com.intellij.diff.merge.MergeTool`, `order="first"`) prend en charge les `TextMergeRequest`, crée le viewer de merge natif puis réarrange ses composants Swing : Left et Right en haut dans un splitter horizontal, Result en bas dans un splitter vertical. **Correction 2026-12-03 (spike S1-1) :** la version initiale de la spec prévoyait une `DiffExtension` ; or `DiffExtension.onViewerCreated` n'est appelé que par `DiffRequestProcessor`, et le merge passe par `MergeRequestProcessor`, qui ne l'appelle jamais (voir `docs/spike-S1.md`). Les mêmes éditeurs sont réutilisés, donc couleurs, icônes de marge, navigation et bouton Apply continuent de fonctionner sans être réécrits.
 
 ### Difficultés connues
 - Les ribbons (liaisons courbes entre colonnes) sont dessinés entre éditeurs adjacents horizontalement : à masquer ou remplacer.

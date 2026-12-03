@@ -29,7 +29,7 @@ Implémenté : `StackedMergeTool` (public API, `order="first"`), `platform/Merge
 Vérifié par tests plateforme headless (`MergeViewerAdapterTest`, 3 tests verts) :
 - `StackedMergeTool` est proposé avant le `TextMergeTool` natif (un `JupyterMergeTool` d'IDEA passe aussi avant ; il ne concerne que les notebooks).
 - Hiérarchie obtenue : `ThreesideContentPanel` → `JBSplitter` (vertical) → [`JBSplitter` (horizontal) → Left, Right] et Result. Chaque côté garde son `DiffContentPanel` (titre, éditeur, gouttière). Le dump complet est écrit dans `build/spike-S1-hierarchy.txt` par le test.
-- Repli : exception injectée après déplacement des composants → splitter natif restauré, un seul `ThreeDiffSplitter` contenant les trois côtés, aucun `JBSplitter` résiduel, `isStackedLayoutActive() == false`.
+- Repli (tour 1 de revue : testé à trois étapes, `before-move`, `after-top`, `after-swap`, avec `RuntimeException` et `AssertionError`) : exception injectée pendant le déplacement → splitter natif restauré, hiérarchie identique à celle du viewer natif non touché, une notification, scroll synchronisé natif conservé. Si la création même du viewer échoue, `StackedMergeTool` délègue à l'outil de merge suivant (non couvert par un test automatisé), un seul `ThreeDiffSplitter` contenant les trois côtés, aucun `JBSplitter` résiduel, `isStackedLayoutActive() == false`.
 
 ### Verdict S1-7 : ribbons et scroll
 

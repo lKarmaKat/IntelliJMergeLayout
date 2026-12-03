@@ -12,10 +12,13 @@ import com.intellij.diff.util.Range;
 import com.intellij.diff.util.Side;
 import com.intellij.diff.util.ThreeSide;
 import com.intellij.openapi.diagnostic.Logger;
+import com.intellij.diff.tools.util.side.DiffContentPanel;
+import com.intellij.diff.merge.TextMergeChange;
 import com.intellij.openapi.editor.ex.EditorEx;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.util.Key;
 import com.intellij.openapi.progress.ProcessCanceledException;
 import com.intellij.ui.JBSplitter;
-import com.karmakat.mergelayout.ui.MergeLayoutNotifier;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.TestOnly;
 import org.jetbrains.annotations.Nullable;
@@ -28,6 +31,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The only class allowed to touch platform internals (NFR-6): {@code TextMergeViewer},
@@ -37,8 +41,28 @@ import java.util.List;
 public final class MergeViewerAdapter {
     private static final Logger LOG = Logger.getInstance(MergeViewerAdapter.class);
 
-    /** Test hook: runs after the components were moved, before the layout is committed. */
-    private static volatile Runnable failureInjectorForTests;
+    /** Where {@link com.karmakat.mergelayout.StackedMergeTool} stores the adapter so the UI layer can find it. */
+    public static final Key<MergeViewerAdapter> KEY = Key.create("com.karmakat.mergelayout.MergeViewerAdapter");
+
+    /** The three sides of the merge, without exposing platform types. */
+    public enum MergeSide { LEFT, RESULT, RIGHT }
+
+    /** A conflict of the merge, by position in the Result and in each side. Line numbers are 0-based. */
+    public record Conflict(int index, boolean resolved, int leftStartLine, int resultStartLine, int resultEndLine,
+                           int rightStartLine) {
+    }
+
+    /** Called (on the EDT) when the stacked layout could not be applied and the native view was restored. */
+    @FunctionalInterface
+    public interface FallbackListener {
+        void onFallback(@Nullable Project project, @NotNull Throwable cause);
+    }
+
+    /**
+     * Test seam: called with the stage name ({@code before-move}, {@code after-top}, {@code after-swap})
+     * while the layout is applied, so tests can make any stage fail.
+     */
+    private static volatile Consumer<String> failureInjectorForTests;
 
     private final StackedTextMergeViewer viewer;
 
@@ -47,24 +71,50 @@ public final class MergeViewerAdapter {
     }
 
     /** Builds the native merge viewer; the stacked layout is applied when the viewer is initialised. */
-    public static @NotNull MergeViewerAdapter create(@NotNull MergeContext context, @NotNull TextMergeRequest request) {
-        return new MergeViewerAdapter(new StackedTextMergeViewer(context, request));
+    public static @NotNull MergeViewerAdapter create(@NotNull MergeContext context,
+                                                     @NotNull TextMergeRequest request,
+                                                     @NotNull FallbackListener fallbackListener) {
+        return new MergeViewerAdapter(new StackedTextMergeViewer(context, request, fallbackListener));
     }
 
     public @NotNull MergeTool.MergeViewer getViewer() {
         return viewer;
     }
 
+    public @NotNull EditorEx editor(@NotNull MergeSide side) {
+        return viewer.getViewer().getEditor(toThreeSide(side));
+    }
+
     public @NotNull EditorEx leftEditor() {
-        return viewer.getViewer().getEditor(ThreeSide.LEFT);
+        return editor(MergeSide.LEFT);
     }
 
     public @NotNull EditorEx resultEditor() {
-        return viewer.getViewer().getEditor(ThreeSide.BASE);
+        return editor(MergeSide.RESULT);
     }
 
     public @NotNull EditorEx rightEditor() {
-        return viewer.getViewer().getEditor(ThreeSide.RIGHT);
+        return editor(MergeSide.RIGHT);
+    }
+
+    /** The panel holding the title, the editor and its margins for the given side (moves with the layout). */
+    public @NotNull JComponent panel(@NotNull MergeSide side) {
+        Component panel = javax.swing.SwingUtilities.getAncestorOfClass(DiffContentPanel.class, editor(side).getComponent());
+        if (panel == null) throw new IllegalStateException("No side panel above the " + side + " editor");
+        return (JComponent) panel;
+    }
+
+    /** Conflicts (not the plain changes) of the merge, resolved ones included, in document order. */
+    public @NotNull List<Conflict> conflicts() {
+        List<Conflict> result = new ArrayList<>();
+        for (TextMergeChange change : viewer.getViewer().getAllChanges()) {
+            if (!change.isConflict()) continue;
+            result.add(new Conflict(change.getIndex(), change.isResolved(),
+                                    change.getStartLine(ThreeSide.LEFT),
+                                    change.getStartLine(ThreeSide.BASE), change.getEndLine(ThreeSide.BASE),
+                                    change.getStartLine(ThreeSide.RIGHT)));
+        }
+        return result;
     }
 
     /** True once the stacked layout is in place (false after a fallback). */
@@ -78,21 +128,41 @@ public final class MergeViewerAdapter {
     }
 
     @TestOnly
-    public static void setFailureInjectorForTests(@Nullable Runnable injector) {
+    boolean isNativeSyncScrollEnabledForTests() {
+        return viewer.getViewer().getSyncScrollSupport().getScrollable12().isSyncScrollEnabled();
+    }
+
+    @TestOnly
+    public static void setFailureInjectorForTests(@Nullable Consumer<String> injector) {
         failureInjectorForTests = injector;
+    }
+
+    private static void checkpoint(@NotNull String stage) {
+        Consumer<String> injector = failureInjectorForTests;
+        if (injector != null) injector.accept(stage);
+    }
+
+    private static @NotNull ThreeSide toThreeSide(@NotNull MergeSide side) {
+        return switch (side) {
+            case LEFT -> ThreeSide.LEFT;
+            case RESULT -> ThreeSide.BASE;
+            case RIGHT -> ThreeSide.RIGHT;
+        };
     }
 
     // ---------------------------------------------------------------------------------------------
 
     private static final class StackedTextMergeViewer extends TextMergeViewer {
-        private final TextMergeRequest request;
         private final MergeContext mergeContext;
+        private final FallbackListener fallbackListener;
         private volatile boolean stackedActive;
 
-        StackedTextMergeViewer(@NotNull MergeContext context, @NotNull TextMergeRequest request) {
+        StackedTextMergeViewer(@NotNull MergeContext context,
+                               @NotNull TextMergeRequest request,
+                               @NotNull FallbackListener fallbackListener) {
             super(context, request);
-            this.request = request;
             this.mergeContext = context;
+            this.fallbackListener = fallbackListener;
         }
 
         @Override
@@ -117,8 +187,6 @@ public final class MergeViewerAdapter {
             try {
                 transaction = new LayoutTransaction(threeside);
                 transaction.apply();
-                Runnable injector = failureInjectorForTests;
-                if (injector != null) injector.run();
                 threeside.getComponent().revalidate();
                 threeside.setStackedActive(true);
                 stackedActive = true;
@@ -130,23 +198,27 @@ public final class MergeViewerAdapter {
                 rollback(transaction);
                 throw e;
             }
-            catch (RuntimeException | LinkageError e) {
+            catch (Throwable t) {
                 rollback(transaction);
-                LOG.warn("Could not apply the stacked merge layout; keeping the native view", e);
-                MergeLayoutNotifier.notifyFallback(mergeContext.getProject());
+                LOG.warn("Could not apply the stacked merge layout; keeping the native view", t);
+                try {
+                    fallbackListener.onFallback(mergeContext.getProject(), t);
+                }
+                catch (Throwable listenerFailure) {
+                    LOG.warn("Fallback listener failed", listenerFailure);
+                }
             }
         }
 
         private void rollback(@Nullable LayoutTransaction transaction) {
-            StackedThreesideViewer threeside = (StackedThreesideViewer) getViewer();
-            threeside.setStackedActive(false);
+            ((StackedThreesideViewer) getViewer()).setStackedActive(false);
             stackedActive = false;
             if (transaction != null) {
                 try {
                     transaction.rollback();
                 }
-                catch (RuntimeException e) {
-                    LOG.error("Could not restore the native merge layout", e);
+                catch (Throwable t) {
+                    LOG.error("Could not restore the native merge layout", t);
                 }
             }
         }
@@ -184,6 +256,11 @@ public final class MergeViewerAdapter {
                 @Override
                 public boolean isSyncScrollEnabled() {
                     return !stackedActive && delegate.isSyncScrollEnabled();
+                }
+
+                @Override
+                public boolean forceSyncVerticalScroll() {
+                    return !stackedActive && delegate.forceSyncVerticalScroll();
                 }
 
                 @Override
@@ -248,9 +325,11 @@ public final class MergeViewerAdapter {
         }
 
         void apply() {
+            checkpoint("before-move");
             JBSplitter top = new JBSplitter(false, 0.5f);
             top.setFirstComponent(left);
             top.setSecondComponent(right);
+            checkpoint("after-top");
             JBSplitter stacked = new JBSplitter(true, 0.5f);
             stacked.setFirstComponent(top);
             stacked.setSecondComponent(result);
@@ -260,20 +339,26 @@ public final class MergeViewerAdapter {
             contentPanel.add(stacked, nativeConstraint != null ? nativeConstraint : BorderLayout.CENTER, nativeSplitterIndex);
             contentPanel.revalidate();
             contentPanel.repaint();
+            checkpoint("after-swap");
         }
 
         void rollback() {
-            if (root != null) contentPanel.remove(root);
-            slots.sort(Comparator.comparingInt(s -> s.index));
-            for (Slot s : slots) {
-                s.parent.add(s.component, s.index);
+            try {
+                if (root != null) contentPanel.remove(root);
+                slots.sort(Comparator.comparingInt(Slot::index));
+                for (Slot slot : slots) {
+                    slot.parent().add(slot.component(), slot.index());
+                }
             }
-            if (nativeSplitter.getParent() != contentPanel) {
-                contentPanel.add(nativeSplitter, nativeConstraint != null ? nativeConstraint : BorderLayout.CENTER,
-                                 Math.min(nativeSplitterIndex, contentPanel.getComponentCount()));
+            finally {
+                // Whatever happened above, never leave the content panel without its native splitter.
+                if (nativeSplitter.getParent() != contentPanel) {
+                    contentPanel.add(nativeSplitter, nativeConstraint != null ? nativeConstraint : BorderLayout.CENTER,
+                                     Math.min(nativeSplitterIndex, contentPanel.getComponentCount()));
+                }
+                contentPanel.revalidate();
+                contentPanel.repaint();
             }
-            contentPanel.revalidate();
-            contentPanel.repaint();
         }
 
         /** Returns {child of ancestor on the path, grandchild on the path} from {@code ancestor} down to {@code leaf}. */
