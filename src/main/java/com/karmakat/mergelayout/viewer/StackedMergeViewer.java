@@ -212,6 +212,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         navigation.add(BatchActions.resolveAutomatically(this::model));
         navigation.add(BatchActions.layoutMenu());
         navigation.add(new ShowAllToggle());
+        navigation.add(BatchActions.chipStyleMenu(() -> { if (conflictBar != null) conflictBar.restyle(); }));
         components.toolbarActions = navigation;
         components.closeHandler = () -> confirmExit(true);
         try {

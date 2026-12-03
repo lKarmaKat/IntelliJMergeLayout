@@ -409,7 +409,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
         var actions = lastToolbar.toolbarActions;
-        assertEquals("previous, next, targeted toggle, apply, auto, gear, show-all toggle", 7, actions.size());
+        assertEquals("previous, next, targeted toggle, apply, auto, gear, show-all toggle, pastille style", 8, actions.size());
         var previous = actions.get(0);
         var next = actions.get(1);
         var changes = viewer.model().openChanges();

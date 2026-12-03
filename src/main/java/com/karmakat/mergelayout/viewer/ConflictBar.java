@@ -102,6 +102,12 @@ final class ConflictBar extends JPanel implements Disposable {
                : MergeLayoutBundle.message("bar.chip.symbol", c.conflictNumber(), symbol, lines);
     }
 
+    /** The pastille style setting changed: redraw the pastilles. */
+    void restyle() {
+        signature = "";
+        rebuild();
+    }
+
     private boolean rebuildScheduled;
 
     /** The PSI is not committed yet: show the names as soon as it is, instead of on the next click. */
@@ -200,7 +206,7 @@ final class ConflictBar extends JPanel implements Disposable {
             }
             else shownName = name;
             // the hover shows the method name only: the number and the line are already on the pastille
-            if (name != null && (shownName == null || !shownName.equals(name))) setToolTipText(name);
+            if (name != null) setToolTipText(name);
             setContentAreaFilled(false);
             setBorderPainted(false);
             setFocusPainted(false);
@@ -243,8 +249,8 @@ final class ConflictBar extends JPanel implements Disposable {
                 boolean sel = isSelected();
                 if (sel) g2.setColor(com.intellij.ui.ColorUtil.withAlpha(accent, 0.22));
                 else if (getModel().isRollover()) g2.setColor(com.intellij.util.ui.JBUI.CurrentTheme.ActionButton.hoverBackground());
-                else g2.setColor(null);
-                if (g2.getColor() != null) g2.fillRoundRect(0, 0, getWidth() - 1, h - 1, arc, arc);
+                boolean filled = sel || getModel().isRollover();
+                if (filled) g2.fillRoundRect(0, 0, getWidth() - 1, h - 1, arc, arc);
                 g2.setColor(sel ? accent : com.intellij.ui.JBColor.namedColor("Component.borderColor", com.intellij.ui.JBColor.GRAY));
                 g2.drawRoundRect(0, 0, getWidth() - 1, h - 1, arc, arc);
 

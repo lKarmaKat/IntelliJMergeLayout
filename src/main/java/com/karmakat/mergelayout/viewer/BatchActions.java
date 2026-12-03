@@ -56,6 +56,44 @@ final class BatchActions {
         return group;
     }
 
+    /** Menu: what the conflict pastilles show (name cut, whole name, number only); applies at once. */
+    static @NotNull AnAction chipStyleMenu(@NotNull Runnable onChange) {
+        DefaultActionGroup group = new DefaultActionGroup(MergeLayoutBundle.message("action.chipstyle"), true);
+        group.getTemplatePresentation().setIcon(AllIcons.Actions.PreviewDetails);
+        for (MergeLayoutSettings.ChipStyle style : MergeLayoutSettings.ChipStyle.values()) {
+            group.add(new ChipStyleChoice(style, onChange));
+        }
+        return group;
+    }
+
+    private static final class ChipStyleChoice extends ToggleAction implements DumbAware {
+        private final MergeLayoutSettings.ChipStyle style;
+        private final Runnable onChange;
+
+        ChipStyleChoice(@NotNull MergeLayoutSettings.ChipStyle style, @NotNull Runnable onChange) {
+            super(MergeLayoutBundle.message("settings.chipstyle." + style.name().toLowerCase(java.util.Locale.ROOT)));
+            this.style = style;
+            this.onChange = onChange;
+        }
+
+        @Override
+        public @NotNull ActionUpdateThread getActionUpdateThread() {
+            return ActionUpdateThread.EDT;
+        }
+
+        @Override
+        public boolean isSelected(@NotNull AnActionEvent e) {
+            return MergeLayoutSettings.getInstance().getChipStyle() == style;
+        }
+
+        @Override
+        public void setSelected(@NotNull AnActionEvent e, boolean state) {
+            if (!state) return;
+            MergeLayoutSettings.getInstance().setChipStyle(style);
+            onChange.run();
+        }
+    }
+
     private static final class LayoutChoice extends ToggleAction implements DumbAware {
         private final MergeLayoutSettings.Layout layout;
 
