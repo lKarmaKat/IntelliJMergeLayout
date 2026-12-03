@@ -325,7 +325,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
 
         MergeChange conflict = model.changes().stream().filter(c -> c.type() == ChangeType.CONFLICT).findFirst().orElseThrow();
         model.accept(conflict, Side.LEFT);
-        assertEquals(38 - 10, viewer.highlighterCountForTests());
+        assertEquals(38 - 10 + 1, viewer.highlighterCountForTests());
         model.reset(conflict);
         assertEquals(38, viewer.highlighterCountForTests());
         model.ignore(conflict);
@@ -545,5 +545,29 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         assertTrue(viewer.targetedViewForTests().isEnabled());
         toggle.setSelected(e, false);
         assertEquals(MergeLayoutSettings.TopMode.FULL_FILE, MergeLayoutSettings.getInstance().getTopMode());
+    }
+
+    private static java.util.List<String> glyphsInResultGutter(StackedMergeViewer viewer) {
+        return java.util.Arrays.stream(viewer.resultEditor().getMarkupModel().getAllHighlighters())
+                .map(com.intellij.openapi.editor.markup.RangeHighlighter::getGutterIconRenderer)
+                .filter(r -> r != null && r.getIcon() instanceof ProvenanceIcon)
+                .map(r -> ((ProvenanceIcon) r.getIcon()).glyph()).toList();
+    }
+
+    public void testProvenanceMarkerFollowsTheResolution() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        MergeModel model = viewer.model();
+        assertTrue("no marker before any resolution", glyphsInResultGutter(viewer).isEmpty());
+        var conflicts = model.openConflicts();
+        model.accept(conflicts.get(0), Side.LEFT);
+        model.accept(conflicts.get(1), Side.RIGHT);
+        model.ignore(conflicts.get(2));
+        var glyphs = glyphsInResultGutter(viewer);
+        assertEquals(2, glyphs.size());
+        assertEquals(java.util.Set.of("»", "«"), new java.util.HashSet<>(glyphs));
+        model.reset(conflicts.get(0));
+        assertEquals(java.util.List.of("«"), glyphsInResultGutter(viewer));
+        assertNull(conflicts.get(2).provenance());
     }
 }

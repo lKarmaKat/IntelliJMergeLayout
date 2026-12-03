@@ -74,6 +74,15 @@ public final class MergeChange {
         return isConflict() && !isResolved() ? conflictNumber : 0;
     }
 
+    /** The side the resolved text came from (FR-9), or null if open or ignored (the base text is kept). */
+    public @org.jetbrains.annotations.Nullable Side provenance() {
+        return switch (state) {
+            case APPLIED_LEFT -> Side.LEFT;
+            case APPLIED_RIGHT -> Side.RIGHT;
+            case OPEN, IGNORED -> null;
+        };
+    }
+
     /** Whether the zone is drawn in the editor of {@code side}: only where that side (or both) changed it. */
     public boolean affects(@NotNull Side side) {
         return switch (type) {

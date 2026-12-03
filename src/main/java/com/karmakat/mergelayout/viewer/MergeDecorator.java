@@ -69,6 +69,7 @@ final class MergeDecorator implements Disposable {
         if (disposed) return;
         clear();
         for (MergeChange change : model.changes()) {
+            if (change.provenance() != null) addProvenance(change, change.provenance());
             if (change.isResolved()) continue;
             if (change.affects(Side.LEFT)) decorateSide(left, Side.LEFT, change);
             if (change.affects(Side.RIGHT)) decorateSide(right, Side.RIGHT, change);
@@ -130,6 +131,17 @@ final class MergeDecorator implements Disposable {
         addIcon(editor, offset, new IconRenderer(AllIcons.Diff.Remove, MergeLayoutBundle.message("tooltip.ignore"), () -> model.ignore(change)));
     }
 
+    /** "»" (from Left) or "«" (from Right) on the first line of a resolved block in the Result (FR-9). */
+    private void addProvenance(@NotNull MergeChange change, @NotNull Side side) {
+        Document document = result.getDocument();
+        int lineCount = Math.max(1, document.getLineCount());
+        int line = Math.min(change.result().start(), lineCount - 1);
+        int offset = document.getTextLength() == 0 ? 0 : document.getLineStartOffset(line);
+        String tip = MergeLayoutBundle.message(side == Side.LEFT ? "tooltip.provenance.left" : "tooltip.provenance.right");
+        GutterIconRenderer renderer = new BadgeRenderer(new ProvenanceIcon(side == Side.LEFT ? "»" : "«"), tip);
+        addIcon(result, offset, renderer);
+    }
+
     /** Neutral numbered badge (conflicts only, FR-5): the number stays the same when another conflict is resolved. */
     private void addBadge(@NotNull EditorEx editor, @NotNull MergeChange change, @NotNull LineRange range) {
         Document document = editor.getDocument();
@@ -171,7 +183,11 @@ final class MergeDecorator implements Disposable {
         private final String tooltip;
 
         BadgeRenderer(int number, @NotNull String tooltip) {
-            this.icon = new BadgeIcon(number);
+            this(new BadgeIcon(number), tooltip);
+        }
+
+        BadgeRenderer(@NotNull Icon icon, @NotNull String tooltip) {
+            this.icon = icon;
             this.tooltip = tooltip;
         }
 
