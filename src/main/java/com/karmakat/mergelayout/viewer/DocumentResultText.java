@@ -28,6 +28,12 @@ public final class DocumentResultText implements ResultText {
     }
 
     @Override
+    public void group(@NotNull Runnable operations) {
+        // Nested commands join the outer one: the whole batch becomes one undo step.
+        com.intellij.openapi.command.CommandProcessor.getInstance().executeCommand(project, operations, commandName, null);
+    }
+
+    @Override
     public void replaceLines(int startLine, int endLine, @NotNull List<String> lines) {
         CommandProcessor.getInstance().executeCommand(
                 project,

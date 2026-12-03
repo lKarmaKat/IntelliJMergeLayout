@@ -404,7 +404,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
         var actions = lastToolbar.toolbarActions;
-        assertEquals("previous, next, targeted toggle", 3, actions.size());
+        assertEquals("previous, next, targeted toggle, apply, auto, gear", 6, actions.size());
         var previous = actions.get(0);
         var next = actions.get(1);
         var changes = viewer.model().openChanges();
@@ -569,5 +569,50 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         model.reset(conflicts.get(0));
         assertEquals(java.util.List.of("«"), glyphsInResultGutter(viewer));
         assertNull(conflicts.get(2).provenance());
+    }
+
+    public void testApplyNonConflictingSideVariantsAndSingleUndoStep() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        MergeModel model = viewer.model();
+        String before = viewer.resultEditor().getDocument().getText();
+
+        assertEquals(1, model.applyNonConflicting(Side.LEFT));
+        assertEquals("only the left-only change was taken", 1, model.changes().stream().filter(c -> c.type() == ChangeType.LEFT_ONLY && c.isResolved()).count());
+        assertEquals(3, model.openConflictCount());
+        assertEquals(1, model.applyNonConflicting(null));
+        assertEquals(0, model.applyNonConflicting(null));
+        assertEquals("conflicts are never touched", 3, model.openConflictCount());
+        assertEquals(0, model.resolveAutomatically());
+
+        // both changes of one batch undo together
+        var fileEditor = com.intellij.openapi.fileEditor.impl.text.TextEditorProvider.getInstance().getTextEditor(viewer.resultEditor());
+        var undo = com.intellij.openapi.command.undo.UndoManager.getInstance(getProject());
+        assertTrue(undo.isUndoAvailable(fileEditor));
+    }
+
+    public void testBatchApplyIsOneUndoStep() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        MergeModel model = viewer.model();
+        String before = viewer.resultEditor().getDocument().getText();
+        assertEquals(2, model.applyNonConflicting(null));
+        assertFalse(before.equals(viewer.resultEditor().getDocument().getText()));
+        var fileEditor = com.intellij.openapi.fileEditor.impl.text.TextEditorProvider.getInstance().getTextEditor(viewer.resultEditor());
+        com.intellij.openapi.command.undo.UndoManager.getInstance(getProject()).undo(fileEditor);
+        assertEquals("one undo reverts the whole batch", before, viewer.resultEditor().getDocument().getText());
+    }
+
+    public void testGearMenuLayoutEntryWritesTheSetting() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        var gear = (com.intellij.openapi.actionSystem.DefaultActionGroup) lastToolbar.toolbarActions.get(5);
+        var children = gear.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance());
+        var columns = (com.intellij.openapi.actionSystem.ToggleAction) children[1];
+        var e = com.intellij.testFramework.TestActionEvent.createTestEvent(columns);
+        columns.setSelected(e, true);
+        assertEquals(MergeLayoutSettings.Layout.COLUMNS, MergeLayoutSettings.getInstance().getLayout());
+        assertTrue(columns.isSelected(e));
+        assertFalse(((com.intellij.openapi.actionSystem.ToggleAction) children[0]).isSelected(e));
     }
 }

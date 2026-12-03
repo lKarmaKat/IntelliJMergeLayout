@@ -205,6 +205,9 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             if (c.isConflict()) showTargeted(c); // the band is only ever about a conflict (red = conflict)
         }));
         navigation.add(new TargetedToggle());
+        navigation.add(BatchActions.applyNonConflicting(this::model));
+        navigation.add(BatchActions.resolveAutomatically(this::model));
+        navigation.add(BatchActions.layoutMenu());
         components.toolbarActions = navigation;
         components.closeHandler = () -> confirmExit(true);
         try {

@@ -133,6 +133,46 @@ public final class MergeModel {
         fireChanged();
     }
 
+    /**
+     * "Apply non-conflicting changes": accepts every open change that does not conflict. {@code side} null means
+     * both sides; changes made identically on both sides (see {@link ChangeType#SAME_ON_BOTH}) are taken whatever
+     * the side. Undoes as a single step. Returns how many changes were applied.
+     */
+    public int applyNonConflicting(@Nullable Side side) {
+        List<MergeChange> todo = new ArrayList<>();
+        for (MergeChange c : changes) {
+            if (c.isResolved()) continue;
+            switch (c.type()) {
+                case SAME_ON_BOTH -> todo.add(c);
+                case LEFT_ONLY -> { if (side != Side.RIGHT) todo.add(c); }
+                case RIGHT_ONLY -> { if (side != Side.LEFT) todo.add(c); }
+                case CONFLICT -> { }
+            }
+        }
+        applyAll(todo);
+        return todo.size();
+    }
+
+    /** "Resolve automatically": only the trivial cases, i.e. the same change made on both sides. Returns the count. */
+    public int resolveAutomatically() {
+        List<MergeChange> todo = new ArrayList<>();
+        for (MergeChange c : changes) {
+            if (!c.isResolved() && c.type() == ChangeType.SAME_ON_BOTH) todo.add(c);
+        }
+        applyAll(todo);
+        return todo.size();
+    }
+
+    private void applyAll(@NotNull List<MergeChange> todo) {
+        if (todo.isEmpty()) return;
+        resultText.group(() -> {
+            for (MergeChange c : todo) {
+                Side from = c.type() == ChangeType.RIGHT_ONLY ? Side.RIGHT : Side.LEFT;
+                accept(c, from);
+            }
+        });
+    }
+
     private void checkOwned(@NotNull MergeChange change) {
         if (change.index() >= changes.size() || changes.get(change.index()) != change) {
             throw new IllegalArgumentException("Change does not belong to this model");
