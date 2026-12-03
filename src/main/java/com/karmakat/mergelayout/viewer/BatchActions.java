@@ -42,7 +42,7 @@ final class BatchActions {
 
             @Override
             boolean available(MergeModel m) {
-                return m.changes().stream().anyMatch(c -> !c.isResolved() && c.type() == com.karmakat.mergelayout.model.ChangeType.SAME_ON_BOTH);
+                return m.canResolveAutomatically();
             }
         };
     }
@@ -95,8 +95,7 @@ final class BatchActions {
 
         @Override
         boolean available(MergeModel m) {
-            return m.changes().stream().anyMatch(c -> !c.isResolved() && !c.isConflict()
-                    && (side == null || c.type() == com.karmakat.mergelayout.model.ChangeType.SAME_ON_BOTH || c.affects(side) && c.type() != com.karmakat.mergelayout.model.ChangeType.CONFLICT));
+            return m.canApplyNonConflicting(side);
         }
     }
 

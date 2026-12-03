@@ -598,9 +598,38 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         String before = viewer.resultEditor().getDocument().getText();
         assertEquals(2, model.applyNonConflicting(null));
         assertFalse(before.equals(viewer.resultEditor().getDocument().getText()));
+        int linesAfter = viewer.resultEditor().getDocument().getLineCount();
+        String applied = viewer.resultEditor().getDocument().getText();
         var fileEditor = com.intellij.openapi.fileEditor.impl.text.TextEditorProvider.getInstance().getTextEditor(viewer.resultEditor());
         com.intellij.openapi.command.undo.UndoManager.getInstance(getProject()).undo(fileEditor);
         assertEquals("one undo reverts the whole batch", before, viewer.resultEditor().getDocument().getText());
+        // the batch changes the number of lines: redo, then the ranges must still be right (Reset puts the base back)
+        com.intellij.openapi.command.undo.UndoManager.getInstance(getProject()).redo(fileEditor);
+        assertEquals(applied, viewer.resultEditor().getDocument().getText());
+        assertEquals(linesAfter, viewer.resultEditor().getDocument().getLineCount());
+        for (var c : model.changes()) {
+            if (c.isResolved()) model.reset(c);
+        }
+        assertEquals("reset after redo restores exactly the base", before, viewer.resultEditor().getDocument().getText());
+    }
+
+    public void testWandAndApplyActionsEnabledStateFollowsTheModel() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        var apply = (com.intellij.openapi.actionSystem.DefaultActionGroup) lastToolbar.toolbarActions.get(3);
+        var all = (com.intellij.openapi.actionSystem.AnAction) apply.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance())[1];
+        var e = com.intellij.testFramework.TestActionEvent.createTestEvent(all);
+        all.update(e);
+        assertTrue(e.getPresentation().isEnabled());
+        all.actionPerformed(e);
+        var e2 = com.intellij.testFramework.TestActionEvent.createTestEvent(all);
+        all.update(e2);
+        assertFalse("nothing left to apply", e2.getPresentation().isEnabled());
+        var wand = lastToolbar.toolbarActions.get(4);
+        var e3 = com.intellij.testFramework.TestActionEvent.createTestEvent(wand);
+        wand.update(e3);
+        // the fixture has no identical-on-both change; the wand is enabled only if the platform resolver can merge a conflict
+        assertEquals(viewer.model().canResolveAutomatically(), e3.getPresentation().isEnabled());
     }
 
     public void testGearMenuLayoutEntryWritesTheSetting() throws Exception {

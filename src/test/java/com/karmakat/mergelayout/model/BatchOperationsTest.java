@@ -136,6 +136,21 @@ public class BatchOperationsTest {
     }
 
     @Test
+    public void availabilityQueriesMatchWhatTheOperationsWouldDo() {
+        Setup s = setup();
+        MergeModel m = s.model(baseText(s));
+        assertTrue(m.canResolveAutomatically()); // no resolver yet: the same-on-both change is enough
+        m.setConflictResolver((left, base, right) -> left.equals(l("L5")) ? l("MERGED") : null);
+        assertTrue(m.canResolveAutomatically());
+        assertTrue(m.canApplyNonConflicting(Side.LEFT));
+        m.applyNonConflicting(null);
+        assertFalse(m.canApplyNonConflicting(null));
+        assertTrue("the mergeable conflict is still offered after Apply All", m.canResolveAutomatically());
+        m.resolveAutomatically();
+        assertFalse(m.canResolveAutomatically());
+    }
+
+    @Test
     public void aBatchNotifiesOnceAndRegistersOneUndoStep() {
         Setup s = setup();
         RecordingText text = baseText(s);

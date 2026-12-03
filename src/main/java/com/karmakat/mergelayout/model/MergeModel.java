@@ -23,7 +23,7 @@ public final class MergeModel {
     private boolean applyingOwnEdit;
     private @Nullable ConflictResolver autoResolver;
     private int operationDepth;
-    private boolean dirty;
+    private final java.util.Map<MergeChange, List<String>> resolutions = new java.util.IdentityHashMap<>();
 
     public MergeModel(@NotNull List<String> leftLines, @NotNull List<String> baseLines, @NotNull List<String> rightLines,
                       @NotNull List<RawFragment> fragments, @NotNull ResultText resultText) {
@@ -88,10 +88,7 @@ public final class MergeModel {
     }
 
     private void fireChanged() {
-        if (operationDepth > 0) { // a batch notifies once, at its end
-            dirty = true;
-            return;
-        }
+        if (operationDepth > 0) return; // a batch notifies once, at its end
         for (Runnable l : List.copyOf(listeners)) l.run();
     }
 
@@ -152,6 +149,17 @@ public final class MergeModel {
      * the side. Undoes as a single step. Returns how many changes were applied.
      */
     public int applyNonConflicting(@Nullable Side side) {
+        List<MergeChange> todo = nonConflicting(side);
+        applyAll(todo);
+        return todo.size();
+    }
+
+    /** Whether {@link #applyNonConflicting} would do something: drives the enabled state of the toolbar actions. */
+    public boolean canApplyNonConflicting(@Nullable Side side) {
+        return !nonConflicting(side).isEmpty();
+    }
+
+    private @NotNull List<MergeChange> nonConflicting(@Nullable Side side) {
         List<MergeChange> todo = new ArrayList<>();
         for (MergeChange c : changes) {
             if (c.isResolved() || c.isEdited()) continue; // never overwrite what the user typed
@@ -162,8 +170,7 @@ public final class MergeModel {
                 case CONFLICT -> { }
             }
         }
-        applyAll(todo);
-        return todo.size();
+        return todo;
     }
 
     /**
@@ -173,33 +180,46 @@ public final class MergeModel {
     public int resolveAutomatically() {
         List<MergeChange> same = new ArrayList<>();
         List<MergeChange> merged = new ArrayList<>();
-        List<List<String>> mergedText = new ArrayList<>();
-        for (MergeChange c : changes) {
-            if (c.isResolved() || c.isEdited()) continue;
-            if (c.type() == ChangeType.SAME_ON_BOTH) {
-                same.add(c);
-            }
-            else if (c.type() == ChangeType.CONFLICT && autoResolver != null) {
-                List<String> text = autoResolver.tryResolve(slice(leftLines, c.left()), slice(baseLines, c.base()), slice(rightLines, c.right()));
-                if (text != null) {
-                    merged.add(c);
-                    mergedText.add(text);
-                }
-            }
-        }
+        collectAutomatic(same, merged);
         if (same.isEmpty() && merged.isEmpty()) return 0;
         operate(() -> {
             for (MergeChange c : same) accept(c, Side.LEFT);
-            for (int i = 0; i < merged.size(); i++) {
-                replaceResult(merged.get(i), mergedText.get(i));
-                merged.get(i).setState(ChangeState.AUTO_RESOLVED);
+            for (MergeChange c : merged) {
+                replaceResult(c, autoResolution(c));
+                c.setState(ChangeState.AUTO_RESOLVED);
             }
         });
         return same.size() + merged.size();
     }
 
+    /** Whether {@link #resolveAutomatically} would do something: drives the enabled state of the wand. */
+    public boolean canResolveAutomatically() {
+        List<MergeChange> same = new ArrayList<>();
+        List<MergeChange> merged = new ArrayList<>();
+        collectAutomatic(same, merged);
+        return !same.isEmpty() || !merged.isEmpty();
+    }
+
+    private void collectAutomatic(@NotNull List<MergeChange> same, @NotNull List<MergeChange> merged) {
+        for (MergeChange c : changes) {
+            if (c.isResolved() || c.isEdited()) continue;
+            if (c.type() == ChangeType.SAME_ON_BOTH) same.add(c);
+            else if (c.type() == ChangeType.CONFLICT && autoResolution(c) != null) merged.add(c);
+        }
+    }
+
+    /** What the resolver makes of a conflict (null: cannot merge). The three versions never change, so it is computed once. */
+    private @Nullable List<String> autoResolution(@NotNull MergeChange c) {
+        if (autoResolver == null) return null;
+        if (!resolutions.containsKey(c)) {
+            resolutions.put(c, autoResolver.tryResolve(slice(leftLines, c.left()), slice(baseLines, c.base()), slice(rightLines, c.right())));
+        }
+        return resolutions.get(c);
+    }
+
     public void setConflictResolver(@Nullable ConflictResolver resolver) {
         this.autoResolver = resolver;
+        resolutions.clear();
     }
 
     private void applyAll(@NotNull List<MergeChange> todo) {
@@ -235,7 +255,6 @@ public final class MergeModel {
         finally {
             operationDepth--;
         }
-        dirty = false;
         fireChanged(); // once per operation, after the states changed
     }
 
