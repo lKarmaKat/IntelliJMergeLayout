@@ -68,3 +68,4 @@ Si le calcul à trois voies échoue (fichier trop gros, erreur), on ne bascule *
 - « Resolve using… » du menu contextuel : couvert par Accept Left / Accept Right / Ignore / Reset ; l'entrée « Resolve using… » (choix des deux côtés) est reportée à P8 avec les actions du ruban natif.
 - Redessin complet à chaque modification du Result (risque perf, mineur) : à mesurer en P9 (fichier de 10 000 lignes). Suivi du changement de thème : P9.
 
+- `ContextMenuPopupHandler` : vérifié par javap sur 252.23892.409, non marqué `@ApiStatus.Internal`.
