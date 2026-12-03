@@ -8,7 +8,7 @@ Plugin IntelliJ qui affiche l'outil de merge Git façon VS Code : Left et Right 
 
 ## 2. Comment l'implémentation sera faite
 
-1. **Accroche** : une `DiffExtension` (`onViewerCreated`) reçoit le viewer de merge à trois volets.
+1. **Accroche** : un `MergeTool` (`order="first"`) crée le viewer de merge natif à trois volets puis le réarrange. (`DiffExtension` n'est pas appelé pour le merge : voir `docs/spike-S1.md`.)
 2. **Adaptateur unique** (`platform/MergeViewerAdapter`, nom provisoire) : seule classe autorisée à toucher aux classes internes de la plateforme. Il retrouve les trois éditeurs et leurs panneaux, et expose une API stable au reste du plugin (`leftEditor`, `resultEditor`, `rightEditor`, `conflicts`, `accept(conflict, side)`…).
 3. **Layout** : les trois éditeurs d'origine sont déplacés dans un splitter vertical (haut = splitter horizontal Left | Right, bas = Result). On réutilise les éditeurs natifs pour garder couleurs, icônes de marge, navigation et Apply.
 4. **Couche UI du plugin** (hors adaptateur) : pastilles numérotées, barre de conflits, bande de liaison, marqueurs de provenance, réglages. Elle ne dépend que de l'API de l'adaptateur.

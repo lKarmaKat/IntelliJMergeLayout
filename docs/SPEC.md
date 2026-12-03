@@ -33,7 +33,7 @@ Conséquence : tout le travail de données (récupération des versions, calcul 
 ## 4. Approche technique
 
 ### Décision
-Approche « hack du viewer existant » : une `DiffExtension` (point d'extension public `com.intellij.diff.DiffExtension`, méthode `onViewerCreated(viewer, context, request)`) détecte le viewer de merge à trois volets et réarrange ses composants Swing : Left et Right en haut dans un splitter horizontal, Result en bas dans un splitter vertical. Les mêmes éditeurs sont réutilisés, donc couleurs, icônes de marge, navigation et bouton Apply continuent de fonctionner sans être réécrits.
+Approche « hack du viewer existant » : un `MergeTool` enregistré en premier (point d'extension public `com.intellij.diff.merge.MergeTool`, `order="first"`) prend en charge les `TextMergeRequest`, crée le viewer de merge natif puis réarrange ses composants Swing. **Correction 2026-12-03 (spike S1-1) :** `DiffExtension.onViewerCreated` n'est appelé que par `DiffRequestProcessor` ; le merge passe par `MergeRequestProcessor`, qui ne l'appelle jamais (voir `docs/spike-S1.md`) : Left et Right en haut dans un splitter horizontal, Result en bas dans un splitter vertical. Les mêmes éditeurs sont réutilisés, donc couleurs, icônes de marge, navigation et bouton Apply continuent de fonctionner sans être réécrits.
 
 ### Difficultés connues
 - Les ribbons (liaisons courbes entre colonnes) sont dessinés entre éditeurs adjacents horizontalement : à masquer ou remplacer.
@@ -150,7 +150,7 @@ Les plus faciles à ajouter à la maquette E : FR-20, FR-21, FR-23.
 | Slice | Contenu | Exigences |
 |---|---|---|
 | S0 | Échafaudage : Gradle, `plugin.xml`, `runIde`, README, harnais de tests, script du dépôt de test à trois conflits | — |
-| S1 | Spike + adaptateur : accroche `DiffExtension`, détection du viewer de merge, journalisation de la hiérarchie Swing, repli natif. **Porte de décision : hack viable, sinon plan B.** | FR-12, NFR-4, NFR-6 |
+| S1 | Spike + adaptateur : accroche `MergeTool` (et non `DiffExtension`, voir §4), détection du viewer de merge, journalisation de la hiérarchie Swing, repli natif. **Porte de décision : hack viable, sinon plan B.** | FR-12, NFR-4, NFR-6 |
 | S2 | Layout empilé : réorganisation des volets, masquage des ribbons, scroll synchronisé Left↔Right, thèmes | FR-1, FR-10, FR-11 |
 | S3 | Réglage Columns/Stacked et séparateur redimensionnable | FR-2, FR-3 |
 | S4 | Numérotation des conflits et icônes de marge adaptées (chevron vers le bas) | FR-4, FR-5, FR-13 |
