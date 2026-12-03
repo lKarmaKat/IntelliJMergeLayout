@@ -187,8 +187,9 @@ public final class MergeViewerAdapter {
 
         private void applyStackedLayoutOrFallBack() {
             LayoutTransaction transaction = null;
+            StackedThreesideViewer threeside = null;
             try {
-                StackedThreesideViewer threeside = (StackedThreesideViewer) getViewer();
+                threeside = (StackedThreesideViewer) getViewer();
                 transaction = new LayoutTransaction(threeside);
                 transaction.apply();
                 threeside.getComponent().revalidate();
@@ -199,11 +200,11 @@ public final class MergeViewerAdapter {
                 }
             }
             catch (ProcessCanceledException | VirtualMachineError e) {
-                rollback(transaction);
+                rollback(threeside, transaction);
                 throw e;
             }
             catch (Throwable t) {
-                rollback(transaction);
+                rollback(threeside, transaction);
                 LOG.warn("Could not apply the stacked merge layout; keeping the native view", t);
                 try {
                     fallbackListener.onFallback(mergeContext.getProject(), t);
@@ -214,8 +215,8 @@ public final class MergeViewerAdapter {
             }
         }
 
-        private void rollback(@Nullable LayoutTransaction transaction) {
-            if (getViewer() instanceof StackedThreesideViewer threeside) threeside.setStackedActive(false);
+        private void rollback(@Nullable StackedThreesideViewer threeside, @Nullable LayoutTransaction transaction) {
+            if (threeside != null) threeside.setStackedActive(false);
             stackedActive = false;
             if (transaction != null) {
                 try {

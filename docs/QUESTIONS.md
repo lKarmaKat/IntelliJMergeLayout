@@ -26,3 +26,14 @@ Statut : phase 0 (cadrage), 2026-12-02. À revoir avec l'utilisateur en phase 4.
 | Q8 | Distribution : usage personnel, licence à décider plus tard. |
 | Q9 | Interface en anglais, bundle prévu pour ajouter le français. |
 | Q10 | Maquettes A–D laissées en l'état (obsolètes, non livrables). |
+
+## Revue S1 : mineurs reportés (tour 3, à reprendre en S2 ou à justifier)
+
+- `AdapterIsolationTest` ne repère que les `import` (pas un nom pleinement qualifié dans le code).
+- Drapeau `stackedActive` dupliqué (adaptateur et viewer interne).
+- Dump de debug non écrit dans le chemin de repli ; une notification par fenêtre de merge.
+- Option utilisateur « Synchronize scrolling » : pas de note de comportement.
+- Assertions à ajouter : absence de `ThreeDiffSplitter` en mode empilé, `canShow` négatif.
+- Test qui écrit `build/spike-S1-hierarchy.txt` par chemin relatif.
+- Fuite possible des éditeurs si le constructeur de `TextMergeViewer` échoue en cours de route (le repli natif reste fonctionnel).
+

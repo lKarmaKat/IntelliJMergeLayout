@@ -29,7 +29,7 @@ public final class StackedMergeTool implements MergeTool {
             context.putUserData(MergeViewerAdapter.KEY, adapter);
             return adapter.getViewer();
         }
-        catch (ProcessCanceledException e) {
+        catch (ProcessCanceledException | VirtualMachineError e) {
             throw e;
         }
         catch (Throwable t) {

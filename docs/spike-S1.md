@@ -26,7 +26,7 @@ Sources lues : dépôt `JetBrains/intellij-community`, tag `idea/252.23892.409` 
 
 Implémenté : `StackedMergeTool` (public API, `order="first"`), `platform/MergeViewerAdapter` (seule classe touchant aux internes : `TextMergeViewer`, `MergeThreesideViewer`), `ui/MergeLayoutNotifier` (notification de repli), `platform/SwingTreeDump` (diagnostic).
 
-Vérifié par tests plateforme headless (`MergeViewerAdapterTest`, 3 tests verts) :
+Vérifié par tests plateforme headless (`MergeViewerAdapterTest`, 6 tests verts) :
 - `StackedMergeTool` est proposé avant le `TextMergeTool` natif (un `JupyterMergeTool` d'IDEA passe aussi avant ; il ne concerne que les notebooks).
 - Hiérarchie obtenue : `ThreesideContentPanel` → `JBSplitter` (vertical) → [`JBSplitter` (horizontal) → Left, Right] et Result. Chaque côté garde son `DiffContentPanel` (titre, éditeur, gouttière). Le dump complet est écrit dans `build/spike-S1-hierarchy.txt` par le test.
 - Repli, testé à quatre étapes (`create`, `before-move`, `after-top`, `after-swap`) avec `RuntimeException`, `AssertionError` et `LinkageError` : splitter natif restauré, notification unique, scroll synchronisé natif conservé. Si la création du viewer échoue, `StackedMergeTool` délègue à l'outil suivant de `DiffManagerEx.getMergeTools()` (le `TextMergeTool` natif n'est pas une extension : la plateforme l'ajoute après les extensions) ; le test `testCreationFailureFallsBackToTheNativeMergeTool` le vérifie. Limite : la comparaison de hiérarchie ne distingue pas une inversion Left/Right (mêmes classes).
