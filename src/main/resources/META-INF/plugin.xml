@@ -14,9 +14,8 @@
 
     <extensions defaultExtensionNs="com.intellij">
         <diff.merge.MergeTool implementation="com.karmakat.mergelayout.StackedMergeTool" order="first"/>
-        <applicationService serviceImplementation="com.karmakat.mergelayout.settings.MergeLayoutSettings"/>
         <applicationConfigurable parentId="tools" instance="com.karmakat.mergelayout.settings.MergeLayoutConfigurable"
-                                 id="com.karmakat.mergelayout.settings" displayName="Merge Layout"/>
+                                 id="com.karmakat.mergelayout.settings" bundle="messages.MergeLayoutBundle" key="configurable.name"/>
         <notificationGroup id="Merge Layout" displayType="BALLOON" key="notification.group.name"/>
     </extensions>
 </idea-plugin>

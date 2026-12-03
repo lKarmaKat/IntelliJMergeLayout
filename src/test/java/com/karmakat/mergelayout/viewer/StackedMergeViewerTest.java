@@ -41,6 +41,9 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
     private final List<MergeResult> finished = new ArrayList<>();
     private final List<Notification> notifications = new ArrayList<>();
     private MergeContext context;
+    private MergeTool.ToolbarComponents lastToolbar;
+    private Runnable afterCreate = () -> { };
+    private java.util.function.Consumer<com.intellij.openapi.editor.Document> beforeCreate = d -> { };
 
     @Override
     protected void setUp() throws Exception {
@@ -58,6 +61,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
     protected void tearDown() throws Exception {
         try {
             StackedMergeTool.setFailureInjectorForTests(null);
+            StackedMergeViewer.setDiffFailureInjectorForTests(null);
             TestDialogManager.setTestDialog(TestDialog.DEFAULT);
             MergeLayoutSettings.getInstance().setLayout(MergeLayoutSettings.Layout.STACKED);
         }
@@ -83,12 +87,14 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
             @Override public boolean isFocusedInWindow() { return false; }
             @Override public void requestFocusInWindow() { }
         };
+        beforeCreate.accept(request.getOutputContent().getDocument());
         StackedMergeTool tool = new StackedMergeTool();
         assertTrue(tool.canShow(context, request));
         MergeTool.MergeViewer viewer = tool.createComponent(context, request);
         JPanel host = new JPanel(new BorderLayout());
         host.add(viewer.getComponent());
-        viewer.init();
+        afterCreate.run();
+        lastToolbar = viewer.init();
         Disposer.register(getTestRootDisposable(), viewer);
         return viewer;
     }
@@ -228,5 +234,82 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         viewer.dispose();
         assertTrue(left.isDisposed());
         assertTrue(result.isDisposed());
+    }
+
+    private static void waitUntil(java.util.function.BooleanSupplier condition) throws InterruptedException {
+        long end = System.currentTimeMillis() + 15_000;
+        while (!condition.getAsBoolean() && System.currentTimeMillis() < end) {
+            PlatformTestUtil.dispatchAllEventsInIdeEventQueue();
+            Thread.sleep(20);
+        }
+        assertTrue("condition reached", condition.getAsBoolean());
+    }
+
+    public void testDiffTooBigLeavesAnEditableResultAndConfirmsApply() throws Exception {
+        StackedMergeViewer.setDiffFailureInjectorForTests(stage -> { throw new com.intellij.diff.comparison.DiffTooBigException(); });
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitUntil(() -> !viewer.resultEditor().isViewer());
+        assertNull(viewer.model());
+        assertTrue(viewer.getResolveAction(MergeResult.RESOLVED).isEnabled());
+        assertEquals(1, notifications.size());
+
+        TestDialogManager.setTestDialog(TestDialog.NO);
+        viewer.getResolveAction(MergeResult.RESOLVED).actionPerformed(new ActionEvent(this, 0, "x"));
+        assertTrue("applying the unprocessed base needs confirmation", finished.isEmpty());
+        TestDialogManager.setTestDialog(TestDialog.OK);
+        viewer.getResolveAction(MergeResult.RESOLVED).actionPerformed(new ActionEvent(this, 0, "x"));
+        assertEquals(List.of(MergeResult.RESOLVED), finished);
+    }
+
+    public void testAnyDiffErrorLeavesAnEditableResult() throws Exception {
+        StackedMergeViewer.setDiffFailureInjectorForTests(stage -> { throw new IllegalStateException("boom"); });
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitUntil(() -> !viewer.resultEditor().isViewer());
+        assertNull(viewer.model());
+        assertEquals(1, notifications.size());
+    }
+
+    public void testApplyDoesNothingWhileTheDiffIsRunning() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        viewer.getResolveAction(MergeResult.RESOLVED).actionPerformed(new ActionEvent(this, 0, "x")); // e.g. Ctrl+Enter
+        assertTrue(finished.isEmpty());
+        waitForModel(viewer);
+    }
+
+    public void testDisposeWhileTheDiffIsRunning() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        viewer.dispose();
+        viewer.dispose(); // the merge window disposes it too: must be harmless
+        for (int i = 0; i < 20; i++) {
+            PlatformTestUtil.dispatchAllEventsInIdeEventQueue();
+            Thread.sleep(20);
+        }
+        assertNull(viewer.model());
+        assertTrue(notifications.isEmpty());
+    }
+
+    public void testReadOnlyResultFallsBackToTheNativeViewer() throws Exception {
+        beforeCreate = document -> {
+            // The Result must differ from the base so that the viewer has to write to it, then it is made read-only.
+            com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(getProject(), () -> document.setText("changed"));
+            document.setReadOnly(true);
+            // the native viewer would fail on a read-only Result too: lift it once we know which tool was picked
+            afterCreate = () -> document.setReadOnly(false);
+        };
+        MergeTool.MergeViewer viewer = open();
+        assertEquals("TextMergeViewer", viewer.getClass().getSimpleName());
+        assertEquals(1, notifications.size());
+    }
+
+    public void testStatusCounts() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        javax.swing.JLabel status = (javax.swing.JLabel) lastToolbar.statusPanel;
+        assertEquals("5 changes. 3 conflicts.", status.getText());
+        MergeModel model = viewer.model();
+        for (MergeChange c : model.changes()) model.accept(c, Side.LEFT);
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(getProject(),
+                () -> viewer.resultEditor().getDocument().insertString(0, "x")); // triggers the status refresh
+        assertEquals("All changes have been processed.", status.getText());
     }
 }

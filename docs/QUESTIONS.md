@@ -20,7 +20,7 @@ Statut : phase 0 (cadrage), 2026-12-02. À revoir avec l'utilisateur en phase 4.
 
 | Q | Hypothèse retenue |
 |---|---|
-| Q5 | Layout par défaut : colonnes (natif) tant que le réglage n'est pas activé. |
+| Q5 | Layout par défaut : **empilé** (révisé en P2, voir plus bas) ; « Columns » = merge natif. |
 | Q6 | Mode par défaut une fois empilé : fichier complet (F). |
 | Q7 | Une PR par slice (draft), mais sans remote : branche locale + récapitulatif. |
 | Q8 | Distribution : usage personnel, licence à décider plus tard. |

@@ -1,5 +1,6 @@
 package com.karmakat.mergelayout.viewer;
 
+import com.intellij.diff.comparison.DiffTooBigException;
 import com.intellij.diff.contents.DocumentContent;
 import com.intellij.diff.merge.MergeContext;
 import com.intellij.diff.merge.MergeResult;
@@ -7,12 +8,9 @@ import com.intellij.diff.merge.MergeTool;
 import com.intellij.diff.merge.TextMergeRequest;
 import com.intellij.diff.util.DiffUserDataKeysEx;
 import com.intellij.diff.util.DiffUtil;
+import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.ModalityState;
-import com.intellij.openapi.command.CommandProcessor;
-import com.intellij.openapi.command.UndoConfirmationPolicy;
-import com.intellij.openapi.command.undo.DocumentReferenceManager;
-import com.intellij.openapi.command.undo.UndoManager;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.EditorKind;
@@ -78,11 +76,16 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     private final Action rightAction;
     private final Action applyAction;
     private final EmptyProgressIndicator diffIndicator = new EmptyProgressIndicator();
+    private final Disposable disposable = Disposer.newDisposable("StackedMergeViewer");
+    private final List<EditorEx> createdEditors = new ArrayList<>();
     private final List<Consumer<MergeModel>> modelListeners = new ArrayList<>();
 
     private @Nullable MergeModel model;
     private boolean disposed;
     private boolean diffStarted;
+    private boolean diffFailed;
+
+    private static volatile @Nullable Consumer<String> diffFailureInjectorForTests;
     private long initialStamp;
     private int editStartLine;
     private int editOldEndLine;
@@ -92,38 +95,42 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         this.request = request;
         this.project = context.getProject();
 
-        List<DocumentContent> contents = request.getContents();
-        leftContent = contents.get(0);
-        baseContent = contents.get(1);
-        rightContent = contents.get(2);
-        resultDocument = request.getOutputContent().getDocument();
+        try {
+            List<DocumentContent> contents = request.getContents();
+            leftContent = contents.get(0);
+            baseContent = contents.get(1);
+            rightContent = contents.get(2);
+            resultDocument = request.getOutputContent().getDocument();
 
-        List<String> titles = titles(request);
-        leftEditor = createEditor(leftContent, true);
-        rightEditor = createEditor(rightContent, true);
-        resultEditor = createEditor(request.getOutputContent(), false);
-        resultEditor.setViewer(true); // read-only until the diff is computed (the model must see every edit)
+            List<String> titles = titles(request);
+            leftEditor = createEditor(leftContent, true);
+            rightEditor = createEditor(rightContent, true);
+            resultEditor = createEditor(request.getOutputContent(), false);
+            resultEditor.setViewer(true); // read-only until the diff is computed (the model must see every edit)
 
-        JBSplitter top = new JBSplitter(false, 0.5f);
-        top.setFirstComponent(sidePanel(titles.get(0), leftEditor));
-        top.setSecondComponent(sidePanel(titles.get(2), rightEditor));
-        JBSplitter stacked = new JBSplitter(true, 0.5f);
-        stacked.setFirstComponent(top);
-        stacked.setSecondComponent(sidePanel(titles.get(1), resultEditor));
-        root = stacked;
+            JBSplitter top = new JBSplitter(false, 0.5f);
+            top.setFirstComponent(sidePanel(titles.get(0), leftEditor));
+            top.setSecondComponent(sidePanel(titles.get(2), rightEditor));
+            JBSplitter stacked = new JBSplitter(true, 0.5f);
+            stacked.setFirstComponent(top);
+            stacked.setSecondComponent(sidePanel(titles.get(1), resultEditor));
+            root = stacked;
 
-        cancelAction = resolveAction(MergeResult.CANCEL);
-        leftAction = resolveAction(MergeResult.LEFT);
-        rightAction = resolveAction(MergeResult.RIGHT);
-        applyAction = resolveAction(MergeResult.RESOLVED);
-        applyAction.setEnabled(false); // until the diff is computed, like the native viewer
+            cancelAction = resolveAction(MergeResult.CANCEL);
+            leftAction = resolveAction(MergeResult.LEFT);
+            rightAction = resolveAction(MergeResult.RIGHT);
+            applyAction = resolveAction(MergeResult.RESOLVED);
+            applyAction.setEnabled(false); // until the diff is computed, like the native viewer
 
-        Disposer.register(this, () -> {
-            com.intellij.openapi.editor.EditorFactory factory = com.intellij.openapi.editor.EditorFactory.getInstance();
-            factory.releaseEditor(leftEditor);
-            factory.releaseEditor(rightEditor);
-            factory.releaseEditor(resultEditor);
-        });
+            Disposer.register(disposable, this::releaseEditors);
+            // The base text goes into the Result now: if that fails (read-only Result...), the tool falls back to the native viewer.
+            setInitialResult(baseContent.getDocument().getText());
+            initialStamp = resultDocument.getModificationStamp();
+        }
+        catch (Throwable t) {
+            releaseEditors(); // nothing else owns the editors yet
+            throw t;
+        }
     }
 
     // ---- construction helpers ---------------------------------------------------------------------------
@@ -152,6 +159,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         editor.getSettings().setLineNumbersShown(true);
         editor.getSettings().setFoldingOutlineShown(false);
         editor.getSettings().setLineMarkerAreaShown(true);
+        createdEditors.add(editor);
         return editor;
     }
 
@@ -181,7 +189,12 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         MergeTool.ToolbarComponents components = new MergeTool.ToolbarComponents();
         components.statusPanel = statusLabel;
         components.closeHandler = () -> confirmExit(true);
-        startInitialDiff();
+        try {
+            startInitialDiff();
+        }
+        catch (Throwable t) {
+            diffFailed(t);
+        }
         return components;
     }
 
@@ -199,7 +212,14 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     public void dispose() {
         disposed = true;
         diffIndicator.cancel();
-        Disposer.dispose(this);
+        Disposer.dispose(disposable); // idempotent: the merge window may dispose us as well
+    }
+
+    private void releaseEditors() {
+        com.intellij.openapi.editor.EditorFactory factory = com.intellij.openapi.editor.EditorFactory.getInstance();
+        for (EditorEx editor : createdEditors) {
+            if (!editor.isDisposed()) factory.releaseEditor(editor);
+        }
     }
 
     // ---- accessors for the layers built on top ----------------------------------------------------------
@@ -237,21 +257,26 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         if (diffStarted) return;
         diffStarted = true;
         String base = baseContent.getDocument().getText();
-        setInitialResult(base);
-        initialStamp = resultDocument.getModificationStamp();
-
         String left = leftContent.getDocument().getText();
         String right = rightContent.getDocument().getText();
         ApplicationManager.getApplication().executeOnPooledThread(() -> {
             List<RawFragment> fragments;
             try {
+                Consumer<String> injector = diffFailureInjectorForTests;
+                if (injector != null) injector.accept("diff");
                 fragments = ThreeWayDiffer.compute(left, base, right, diffIndicator);
             }
-            catch (ProcessCanceledException e) {
+            catch (DiffTooBigException t) { // a ProcessCanceledException too: it is a failure, not a cancellation
+                ApplicationManager.getApplication().invokeLater(() -> diffFailed(t), ModalityState.any(), o -> disposed);
+                return;
+            }
+            catch (ProcessCanceledException t) {
+                if (diffIndicator.isCanceled()) return; // we were disposed
+                ApplicationManager.getApplication().invokeLater(() -> diffFailed(t), ModalityState.any(), o -> disposed);
                 return;
             }
             catch (Throwable t) {
-                ApplicationManager.getApplication().invokeLater(() -> diffFailed(t), ModalityState.any());
+                ApplicationManager.getApplication().invokeLater(() -> diffFailed(t), ModalityState.any(), o -> disposed);
                 return;
             }
             List<RawFragment> result = fragments;
@@ -263,40 +288,53 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     /** Puts the base text in the Result, without an undo step (like the native viewer). */
     private void setInitialResult(@NotNull String base) {
         if (resultDocument.getText().equals(base)) return;
-        CommandProcessor.getInstance().executeCommand(project, () -> ApplicationManager.getApplication().runWriteAction(
-                () -> resultDocument.setText(base)), MergeLayoutBundle.message("command.init.result"), null,
-                                                      UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION, resultDocument);
-        if (project != null) {
-            UndoManager.getInstance(project).nonundoableActionPerformed(
-                    DocumentReferenceManager.getInstance().create(resultDocument), false);
-        }
+        boolean done = DiffUtil.executeWriteCommand(resultDocument, project, MergeLayoutBundle.message("command.init.result"), () -> {
+            resultDocument.setText(base);
+            DiffUtil.putNonundoableOperation(project, resultDocument);
+        });
+        if (!done) throw new IllegalStateException("The Result document cannot be written");
     }
 
     private void diffReady(String left, String base, String right, List<RawFragment> fragments) {
         if (disposed) return;
-        MergeModel created = new MergeModel(Lines.split(left), Lines.split(base), Lines.split(right), fragments,
-                                            new DocumentResultText(project, resultDocument,
-                                                                   MergeLayoutBundle.message("command.resolve")));
-        resultDocument.addDocumentListener(new ResultTracker(created), this);
-        model = created;
+        try {
+            MergeModel created = new MergeModel(Lines.split(left), Lines.split(base), Lines.split(right), fragments,
+                                                new DocumentResultText(project, resultDocument,
+                                                                       MergeLayoutBundle.message("command.resolve")));
+            resultDocument.addDocumentListener(new ResultTracker(created), disposable);
+            model = created;
+        }
+        catch (Throwable t) {
+            diffFailed(t);
+            return;
+        }
         resultEditor.setViewer(false);
         applyAction.setEnabled(true);
         updateStatus();
-        for (Consumer<MergeModel> l : List.copyOf(modelListeners)) l.accept(created);
+        for (Consumer<MergeModel> l : List.copyOf(modelListeners)) l.accept(model);
         modelListeners.clear();
     }
 
+    /**
+     * The three-way diff failed (too big, error): the Result stays a plain editable copy of the base. Applying it
+     * asks for confirmation, and Accept Left / Accept Right still work (the request does the work).
+     */
     private void diffFailed(Throwable t) {
         if (disposed) return;
         LOG.warn("Could not compute the three-way diff", t);
+        diffFailed = true;
         resultEditor.setViewer(false);
         applyAction.setEnabled(true);
-        MergeLayoutNotifier.notifyFallback(project);
+        statusLabel.setText(MergeLayoutBundle.message("status.diff.failed"));
+        MergeLayoutNotifier.notifyDiffFailed(project);
     }
 
     private void updateStatus() {
         MergeModel m = model;
-        statusLabel.setText(m == null ? "" : MergeLayoutBundle.message("status.counts", m.openChangeCount(), m.openConflictCount()));
+        if (m == null) return;
+        statusLabel.setText(m.openChangeCount() == 0 && m.openConflictCount() == 0
+                            ? MergeLayoutBundle.message("status.all.processed")
+                            : MergeLayoutBundle.message("status.counts", m.openChangeCount(), m.openConflictCount()));
     }
 
     /** Reports edits of the Result document to the model, as replaced line ranges. */
@@ -327,6 +365,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         return new AbstractAction(caption(result)) {
             @Override
             public void actionPerformed(ActionEvent e) {
+                if (!isEnabled()) return; // e.g. Ctrl+Enter while the diff is still being computed
                 if ((result == MergeResult.LEFT || result == MergeResult.RIGHT)
                     && !confirmDiscard(caption(result), isContentModified())) {
                     return;
@@ -353,7 +392,15 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
 
     private boolean confirmPartialApply() {
         MergeModel m = model;
-        if (m == null || (m.openChangeCount() == 0 && m.openConflictCount() == 0)) return true;
+        if (m == null) {
+            if (!diffFailed) return true;
+            return MessageDialogBuilder
+                    .yesNo(MergeLayoutBundle.message("dialog.partial.title"), MergeLayoutBundle.message("dialog.nodiff.message"))
+                    .yesText(MergeLayoutBundle.message("dialog.partial.apply"))
+                    .noText(MergeLayoutBundle.message("dialog.continue"))
+                    .ask(root);
+        }
+        if (m.openChangeCount() == 0 && m.openConflictCount() == 0) return true;
         return MessageDialogBuilder
                 .yesNo(MergeLayoutBundle.message("dialog.partial.title"),
                        MergeLayoutBundle.message("dialog.partial.message", m.openChangeCount(), m.openConflictCount()))
@@ -365,7 +412,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     private boolean confirmDiscard(@NotNull String actionName, boolean modified) {
         if (!modified) return true;
         return MessageDialogBuilder
-                .yesNo(actionName, MergeLayoutBundle.message("dialog.discard.message", actionName.toLowerCase()))
+                .yesNo(actionName, MergeLayoutBundle.message("dialog.discard.message", actionName.toLowerCase(java.util.Locale.getDefault())))
                 .yesText(MergeLayoutBundle.message("dialog.discard.yes", actionName))
                 .noText(MergeLayoutBundle.message("dialog.continue"))
                 .ask(root);
@@ -382,7 +429,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     }
 
     @TestOnly
-    @Nullable Project projectForTests() {
-        return project;
+    public static void setDiffFailureInjectorForTests(@Nullable Consumer<String> injector) {
+        diffFailureInjectorForTests = injector;
     }
 }

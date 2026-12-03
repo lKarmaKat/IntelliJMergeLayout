@@ -13,6 +13,16 @@ public final class MergeLayoutNotifier {
     private MergeLayoutNotifier() {
     }
 
+    public static void notifyDiffFailed(@Nullable Project project) {
+        NotificationGroupManager.getInstance()
+                .getNotificationGroup(GROUP_ID)
+                .createNotification(
+                        MergeLayoutBundle.message("notification.fallback.title"),
+                        MergeLayoutBundle.message("notification.diff.failed"),
+                        NotificationType.WARNING)
+                .notify(project);
+    }
+
     public static void notifyFallback(@Nullable Project project) {
         NotificationGroupManager.getInstance()
                 .getNotificationGroup(GROUP_ID)
