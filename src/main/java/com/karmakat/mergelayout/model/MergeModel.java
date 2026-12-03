@@ -19,6 +19,7 @@ public final class MergeModel {
     private final List<String> rightLines;
     private final ResultText resultText;
     private final List<MergeChange> changes;
+    private final List<Runnable> listeners = new ArrayList<>();
     private boolean applyingOwnEdit;
 
     public MergeModel(@NotNull List<String> leftLines, @NotNull List<String> baseLines, @NotNull List<String> rightLines,
@@ -77,6 +78,24 @@ public final class MergeModel {
         return openConflicts().size();
     }
 
+    /** Called after every operation and every tracked edit of the Result, when ranges or states may have changed. */
+    public void addChangeListener(@NotNull Runnable listener) {
+        listeners.add(listener);
+    }
+
+    private void fireChanged() {
+        for (Runnable l : List.copyOf(listeners)) l.run();
+    }
+
+    /** The change whose range on {@code side} contains {@code line}, or null. An empty range matches its own line. */
+    public @Nullable MergeChange changeAtLine(@NotNull Side side, int line) {
+        for (MergeChange c : changes) {
+            LineRange r = side == Side.LEFT ? c.left() : c.right();
+            if (line >= r.start() && (line < r.end() || (r.isEmpty() && line == r.start()))) return c;
+        }
+        return null;
+    }
+
     /** The change whose Result range contains {@code line}, or null. An empty range matches its own line. */
     public @Nullable MergeChange changeAtResultLine(int line) {
         for (MergeChange c : changes) {
@@ -94,6 +113,7 @@ public final class MergeModel {
         List<String> source = side == Side.LEFT ? slice(leftLines, change.left()) : slice(rightLines, change.right());
         replaceResult(change, source);
         change.setState(side == Side.LEFT ? ChangeState.APPLIED_LEFT : ChangeState.APPLIED_RIGHT);
+        fireChanged();
     }
 
     /** Keeps the base version in the Result and marks the change resolved (ignored). */
@@ -101,6 +121,7 @@ public final class MergeModel {
         checkOwned(change);
         replaceResult(change, slice(baseLines, change.base()));
         change.setState(ChangeState.IGNORED);
+        fireChanged();
     }
 
     /** Restores the base version in the Result and re-opens the change. */
@@ -108,6 +129,7 @@ public final class MergeModel {
         checkOwned(change);
         replaceResult(change, slice(baseLines, change.base()));
         change.setState(ChangeState.OPEN);
+        fireChanged();
     }
 
     private void checkOwned(@NotNull MergeChange change) {
@@ -158,6 +180,7 @@ public final class MergeModel {
             c.setResult(new LineRange(start, end));
             previousEnd = end;
         }
+        fireChanged();
     }
 
     private static int mapBoundary(int pos, int es, int ee, int newCount, int delta, boolean insertion,

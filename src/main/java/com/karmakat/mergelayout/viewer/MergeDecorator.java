@@ -1,0 +1,197 @@
+package com.karmakat.mergelayout.viewer;
+
+import com.intellij.icons.AllIcons;
+import com.intellij.diff.util.TextDiffType;
+import com.intellij.openapi.Disposable;
+import com.intellij.openapi.actionSystem.AnAction;
+import com.intellij.openapi.actionSystem.AnActionEvent;
+import com.intellij.openapi.editor.Document;
+import com.intellij.openapi.editor.colors.EditorColors;
+import com.intellij.openapi.editor.ex.EditorEx;
+import com.intellij.openapi.editor.markup.GutterIconRenderer;
+import com.intellij.openapi.editor.markup.HighlighterLayer;
+import com.intellij.openapi.editor.markup.HighlighterTargetArea;
+import com.intellij.openapi.editor.markup.MarkupModel;
+import com.intellij.openapi.editor.markup.RangeHighlighter;
+import com.intellij.openapi.editor.markup.SeparatorPlacement;
+import com.intellij.openapi.editor.markup.TextAttributes;
+import com.intellij.openapi.editor.impl.ContextMenuPopupHandler;
+import com.karmakat.mergelayout.MergeLayoutBundle;
+import com.karmakat.mergelayout.model.ChangeKind;
+import com.karmakat.mergelayout.model.LineRange;
+import com.karmakat.mergelayout.model.MergeChange;
+import com.karmakat.mergelayout.model.MergeModel;
+import com.karmakat.mergelayout.model.Side;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import javax.swing.Icon;
+import java.awt.Color;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+/**
+ * Draws the open changes in the three editors with the IDE's diff colours (FR-10), puts Ignore / Accept icons
+ * in the gutter of Left and Right (FR-4), and removes all of it for a resolved change (FR-13). Redrawn
+ * whenever the model reports a change. EDT only; uses public API only.
+ */
+final class MergeDecorator implements Disposable {
+    private static final int LAYER = HighlighterLayer.SELECTION - 3;
+
+    private final MergeModel model;
+    private final EditorEx left;
+    private final EditorEx result;
+    private final EditorEx right;
+    private final List<RangeHighlighter> highlighters = new ArrayList<>();
+    private boolean disposed;
+
+    MergeDecorator(@NotNull MergeModel model, @NotNull EditorEx left, @NotNull EditorEx result, @NotNull EditorEx right) {
+        this.model = model;
+        this.left = left;
+        this.result = result;
+        this.right = right;
+        left.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, left, ChangeActions.Where.LEFT)));
+        right.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, right, ChangeActions.Where.RIGHT)));
+        result.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, result, ChangeActions.Where.RESULT)));
+        model.addChangeListener(this::refresh);
+        refresh();
+    }
+
+    /** Number of highlighters currently drawn (tests). */
+    int highlighterCount() {
+        return highlighters.size();
+    }
+
+    void refresh() {
+        if (disposed) return;
+        clear();
+        for (MergeChange change : model.changes()) {
+            if (change.isResolved()) continue;
+            if (change.affects(Side.LEFT)) decorateSide(left, Side.LEFT, change);
+            if (change.affects(Side.RIGHT)) decorateSide(right, Side.RIGHT, change);
+            draw(result, change.result(), change.resultKind());
+        }
+    }
+
+    private void decorateSide(@NotNull EditorEx editor, @NotNull Side side, @NotNull MergeChange change) {
+        LineRange range = side == Side.LEFT ? change.left() : change.right();
+        draw(editor, range, change.kindOn(side));
+        addIcons(editor, side, change, range);
+    }
+
+    private void draw(@NotNull EditorEx editor, @NotNull LineRange range, @NotNull ChangeKind kind) {
+        Document document = editor.getDocument();
+        MarkupModel markup = editor.getMarkupModel();
+        TextDiffType type = diffType(kind);
+        int lineCount = Math.max(1, document.getLineCount());
+        if (range.isEmpty()) {
+            // Nothing to colour: a separator line shows where lines were added or removed on the other side.
+            boolean atEnd = range.start() >= lineCount;
+            int line = Math.min(range.start(), lineCount - 1);
+            int offset = document.getTextLength() == 0 ? 0 : document.getLineStartOffset(line);
+            RangeHighlighter h = markup.addRangeHighlighter(offset, offset, LAYER, null, HighlighterTargetArea.LINES_IN_RANGE);
+            h.setLineSeparatorColor(type.getColor(editor));
+            h.setLineSeparatorPlacement(atEnd ? SeparatorPlacement.BOTTOM : SeparatorPlacement.TOP);
+            highlighters.add(h);
+            return;
+        }
+        int start = document.getLineStartOffset(Math.min(range.start(), lineCount - 1));
+        int end = document.getLineEndOffset(Math.min(range.end(), lineCount) - 1);
+        TextAttributes attributes = new TextAttributes(null, type.getColor(editor), null, null, java.awt.Font.PLAIN);
+        attributes.setErrorStripeColor(type.getMarkerColor(editor));
+        highlighters.add(markup.addRangeHighlighter(start, end, LAYER, attributes, HighlighterTargetArea.LINES_IN_RANGE));
+    }
+
+    private static @NotNull TextDiffType diffType(@NotNull ChangeKind kind) {
+        return switch (kind) {
+            case INSERTED -> TextDiffType.INSERTED;
+            case DELETED -> TextDiffType.DELETED;
+            case MODIFIED -> TextDiffType.MODIFIED;
+            case CONFLICT -> TextDiffType.CONFLICT;
+        };
+    }
+
+    private void addIcons(@NotNull EditorEx editor, @NotNull Side side, @NotNull MergeChange change, @NotNull LineRange range) {
+        Document document = editor.getDocument();
+        int lineCount = Math.max(1, document.getLineCount());
+        int line = Math.min(range.start(), lineCount - 1);
+        int offset = document.getTextLength() == 0 ? 0 : document.getLineStartOffset(line);
+        Icon accept = side == Side.LEFT ? AllIcons.Diff.ArrowRightDown : AllIcons.Diff.ArrowLeftDown;
+        String acceptTip = MergeLayoutBundle.message(side == Side.LEFT ? "tooltip.accept.left" : "tooltip.accept.right");
+        addIcon(editor, offset, new IconRenderer(accept, acceptTip, () -> model.accept(change, side)));
+        addIcon(editor, offset, new IconRenderer(AllIcons.Diff.Remove, MergeLayoutBundle.message("tooltip.ignore"), () -> model.ignore(change)));
+    }
+
+    private void addIcon(@NotNull EditorEx editor, int offset, @NotNull GutterIconRenderer renderer) {
+        RangeHighlighter h = editor.getMarkupModel().addRangeHighlighter(offset, offset, LAYER, null, HighlighterTargetArea.EXACT_RANGE);
+        h.setGutterIconRenderer(renderer);
+        highlighters.add(h);
+    }
+
+    private void clear() {
+        for (RangeHighlighter h : highlighters) {
+            h.dispose();
+        }
+        highlighters.clear();
+    }
+
+    @Override
+    public void dispose() {
+        disposed = true;
+        clear();
+    }
+
+    /** A gutter icon whose click runs {@code action}. */
+    private static final class IconRenderer extends GutterIconRenderer {
+        private final Icon icon;
+        private final String tooltip;
+        private final Runnable action;
+
+        IconRenderer(@NotNull Icon icon, @NotNull String tooltip, @NotNull Runnable action) {
+            this.icon = icon;
+            this.tooltip = tooltip;
+            this.action = action;
+        }
+
+        @Override
+        public @NotNull Icon getIcon() {
+            return icon;
+        }
+
+        @Override
+        public @Nullable String getTooltipText() {
+            return tooltip;
+        }
+
+        @Override
+        public boolean isNavigateAction() {
+            return true;
+        }
+
+        @Override
+        public @Nullable AnAction getClickAction() {
+            return new AnAction() {
+                @Override
+                public void actionPerformed(@NotNull AnActionEvent e) {
+                    action.run();
+                }
+            };
+        }
+
+        @Override
+        public @NotNull Alignment getAlignment() {
+            return Alignment.RIGHT;
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof IconRenderer r && icon == r.icon && Objects.equals(tooltip, r.tooltip);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(icon, tooltip);
+        }
+    }
+}

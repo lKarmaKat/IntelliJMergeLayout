@@ -312,4 +312,64 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
                 () -> viewer.resultEditor().getDocument().insertString(0, "x")); // triggers the status refresh
         assertEquals("All conflicts resolved", status.getText());
     }
+
+    // ---- P3: highlighting, gutter icons, context menu ----
+
+    public void testHighlightersAndIconsFollowTheModel() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        MergeModel model = viewer.model();
+        // per open change: 1 zone in Result + (1 zone + 2 icons) per affected side; 3 conflicts, 1 left-only, 1 right-only
+        assertEquals(3 * 7 + 4 + 4, viewer.highlighterCountForTests());
+
+        MergeChange conflict = model.changes().stream().filter(c -> c.type() == ChangeType.CONFLICT).findFirst().orElseThrow();
+        model.accept(conflict, Side.LEFT);
+        assertEquals(29 - 7, viewer.highlighterCountForTests());
+        model.reset(conflict);
+        assertEquals(29, viewer.highlighterCountForTests());
+        model.ignore(conflict);
+        assertEquals(29 - 7, viewer.highlighterCountForTests());
+    }
+
+    public void testContextMenuActionsActOnTheChangeUnderTheCaret() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        MergeModel model = viewer.model();
+        MergeChange conflict = model.changes().stream().filter(c -> c.type() == ChangeType.CONFLICT).findFirst().orElseThrow();
+        viewer.resultEditor().getCaretModel().moveToLogicalPosition(new com.intellij.openapi.editor.LogicalPosition(conflict.result().start(), 0));
+        var group = ChangeActions.contextMenu(model, viewer.resultEditor(), ChangeActions.Where.RESULT);
+        var actions = group.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance());
+        assertEquals(4, actions.length);
+        var acceptRight = (ChangeActions.Op) actions[1];
+        var event = com.intellij.testFramework.TestActionEvent.createTestEvent(acceptRight);
+        acceptRight.update(event);
+        assertTrue(event.getPresentation().isEnabledAndVisible());
+        acceptRight.actionPerformed(event);
+        assertTrue(conflict.isResolved());
+        var reset = (ChangeActions.Op) actions[3];
+        var event2 = com.intellij.testFramework.TestActionEvent.createTestEvent(reset);
+        reset.update(event2);
+        assertTrue("reset offered on a resolved change", event2.getPresentation().isEnabledAndVisible());
+        acceptRight.update(event);
+        assertFalse("accept hidden once resolved", event.getPresentation().isEnabledAndVisible());
+    }
+
+    public void testKindsOfZones() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        for (MergeChange c : viewer.model().changes()) {
+            if (c.type() == ChangeType.CONFLICT) {
+                assertEquals(com.karmakat.mergelayout.model.ChangeKind.CONFLICT, c.kindOn(Side.LEFT));
+                assertTrue(c.affects(Side.LEFT) && c.affects(Side.RIGHT));
+            }
+            if (c.type() == ChangeType.LEFT_ONLY) {
+                assertTrue(c.affects(Side.LEFT));
+                assertFalse(c.affects(Side.RIGHT));
+            }
+            if (c.type() == ChangeType.RIGHT_ONLY) {
+                assertTrue(c.affects(Side.RIGHT));
+                assertFalse(c.affects(Side.LEFT));
+            }
+        }
+    }
 }

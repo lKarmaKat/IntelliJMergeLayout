@@ -74,6 +74,29 @@ public final class MergeChange {
         return isConflict() && !isResolved() ? conflictNumber : 0;
     }
 
+    /** Whether the zone is drawn in the editor of {@code side}: only where that side (or both) changed it. */
+    public boolean affects(@NotNull Side side) {
+        return switch (type) {
+            case CONFLICT, SAME_ON_BOTH -> true;
+            case LEFT_ONLY -> side == Side.LEFT;
+            case RIGHT_ONLY -> side == Side.RIGHT;
+        };
+    }
+
+    /** The kind to draw in the editor of {@code side} (see {@link #affects}). */
+    public @NotNull ChangeKind kindOn(@NotNull Side side) {
+        if (type == ChangeType.CONFLICT) return ChangeKind.CONFLICT;
+        LineRange sideRange = side == Side.LEFT ? left : right;
+        if (base.isEmpty() && !sideRange.isEmpty()) return ChangeKind.INSERTED;
+        if (sideRange.isEmpty() && !base.isEmpty()) return ChangeKind.DELETED;
+        return ChangeKind.MODIFIED;
+    }
+
+    /** The kind to draw in the Result: the side that changed it, or conflict. */
+    public @NotNull ChangeKind resultKind() {
+        return type == ChangeType.RIGHT_ONLY ? kindOn(Side.RIGHT) : kindOn(Side.LEFT);
+    }
+
     void setResult(@NotNull LineRange result) {
         this.result = result;
     }

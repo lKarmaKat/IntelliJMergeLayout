@@ -81,6 +81,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     private final List<Consumer<MergeModel>> modelListeners = new ArrayList<>();
 
     private @Nullable MergeModel model;
+    private @Nullable MergeDecorator decorators;
     private boolean disposed;
     private boolean diffStarted;
     private boolean diffFailed;
@@ -248,6 +249,11 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         else modelListeners.add(listener);
     }
 
+    @TestOnly
+    int highlighterCountForTests() {
+        return decorators == null ? 0 : decorators.highlighterCount();
+    }
+
     public boolean isContentModified() {
         return resultDocument.getModificationStamp() != initialStamp;
     }
@@ -303,6 +309,9 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
                                                 new DocumentResultText(project, resultDocument,
                                                                        MergeLayoutBundle.message("command.resolve")));
             resultDocument.addDocumentListener(new ResultTracker(created), disposable);
+            MergeDecorator decorator = new MergeDecorator(created, leftEditor, resultEditor, rightEditor);
+            Disposer.register(disposable, decorator);
+            decorators = decorator;
             model = created;
         }
         catch (Throwable t) {
