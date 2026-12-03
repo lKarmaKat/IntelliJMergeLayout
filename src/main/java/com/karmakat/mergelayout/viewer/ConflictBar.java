@@ -158,7 +158,7 @@ final class ConflictBar extends JPanel implements Disposable {
             chips.removeAll();
             for (int i = 0; i < open.size(); i++) {
                 MergeChange c = open.get(i);
-                JToggleButton chip = new JToggleButton(texts.get(i), c == selected);
+                JToggleButton chip = new Chip(texts.get(i), c, c == selected);
                 chip.getAccessibleContext().setAccessibleName(MergeLayoutBundle.message("bar.chip.accessible", texts.get(i)));
                 chip.addActionListener(e -> select(c, true));
                 chips.add(chip);
@@ -170,6 +170,125 @@ final class ConflictBar extends JPanel implements Disposable {
         acceptLeft.setEnabled(any);
         acceptRight.setEnabled(any);
         reset.setEnabled(resetTarget() != null);
+    }
+
+    /** The method name of a conflict, when known. */
+    private @Nullable String symbolOf(@NotNull MergeChange c) {
+        return symbols.get(c);
+    }
+
+    /**
+     * A conflict pastille: round number, then (depending on the style) the method name, then a small tinted pill with a
+     * "lines" icon and the first line. Painted here so the colours follow the theme. The text of the button is the plain
+     * description (accessibility, tests).
+     */
+    private final class Chip extends JToggleButton {
+        private final int number;
+        private final @Nullable String shownName;
+        private final String line;
+
+        Chip(String description, MergeChange c, boolean selected) {
+            super(description, selected);
+            var settings = com.karmakat.mergelayout.settings.MergeLayoutSettings.getInstance();
+            var style = settings.getChipStyle();
+            String name = symbolOf(c);
+            number = c.conflictNumber();
+            line = Integer.toString(c.result().start() + 1);
+            if (name == null || style == com.karmakat.mergelayout.settings.MergeLayoutSettings.ChipStyle.NUMBER_ONLY) shownName = null;
+            else if (style == com.karmakat.mergelayout.settings.MergeLayoutSettings.ChipStyle.TRUNCATED_NAME && name.length() > settings.getChipNameLength()) {
+                shownName = name.substring(0, settings.getChipNameLength() - 1) + "\u2026";
+            }
+            else shownName = name;
+            // the hover shows the method name only: the number and the line are already on the pastille
+            if (name != null && (shownName == null || !shownName.equals(name))) setToolTipText(name);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setOpaque(false);
+            setRolloverEnabled(true);
+        }
+
+        private java.awt.Font small() {
+            return getFont().deriveFont(Math.max(9f, getFont().getSize2D() - 2f));
+        }
+
+        @Override
+        public java.awt.Dimension getPreferredSize() {
+            var fm = getFontMetrics(getFont());
+            var sm = getFontMetrics(small());
+            int w = JBUI.scale(4) + badgeSize() + JBUI.scale(6);
+            if (shownName != null) w += fm.stringWidth(shownName) + JBUI.scale(6);
+            w += pillWidth(sm) + JBUI.scale(5);
+            return new java.awt.Dimension(w, JBUI.scale(26));
+        }
+
+        private int badgeSize() {
+            return JBUI.scale(18);
+        }
+
+        private int pillWidth(java.awt.FontMetrics sm) {
+            return JBUI.scale(5) + JBUI.scale(11) + JBUI.scale(3) + sm.stringWidth(line) + JBUI.scale(7);
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
+            java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+            try {
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                int h = getHeight();
+                int arc = h - 1;
+                java.awt.Color accent = com.intellij.util.ui.JBUI.CurrentTheme.Focus.focusColor();
+                java.awt.Color fg = com.intellij.util.ui.UIUtil.getLabelForeground();
+                boolean sel = isSelected();
+                if (sel) g2.setColor(com.intellij.ui.ColorUtil.withAlpha(accent, 0.22));
+                else if (getModel().isRollover()) g2.setColor(com.intellij.util.ui.JBUI.CurrentTheme.ActionButton.hoverBackground());
+                else g2.setColor(null);
+                if (g2.getColor() != null) g2.fillRoundRect(0, 0, getWidth() - 1, h - 1, arc, arc);
+                g2.setColor(sel ? accent : com.intellij.ui.JBColor.namedColor("Component.borderColor", com.intellij.ui.JBColor.GRAY));
+                g2.drawRoundRect(0, 0, getWidth() - 1, h - 1, arc, arc);
+
+                int x = JBUI.scale(4);
+                int b = badgeSize();
+                g2.setColor(sel ? accent : com.intellij.ui.JBColor.namedColor("Component.borderColor", com.intellij.ui.JBColor.GRAY));
+                g2.fillOval(x, (h - b) / 2, b, b);
+                g2.setFont(getFont().deriveFont(java.awt.Font.BOLD, Math.max(9f, getFont().getSize2D() - 2f)));
+                var bfm = g2.getFontMetrics();
+                String n = Integer.toString(number);
+                g2.setColor(sel ? com.intellij.ui.JBColor.WHITE : fg);
+                g2.drawString(n, x + (b - bfm.stringWidth(n)) / 2, (h - bfm.getHeight()) / 2 + bfm.getAscent());
+                x += b + JBUI.scale(6);
+
+                g2.setFont(getFont());
+                var fm = g2.getFontMetrics();
+                if (shownName != null) {
+                    g2.setColor(fg);
+                    g2.drawString(shownName, x, (h - fm.getHeight()) / 2 + fm.getAscent());
+                    x += fm.stringWidth(shownName) + JBUI.scale(6);
+                }
+
+                var sm = getFontMetrics(small());
+                int pw = pillWidth(sm);
+                int ph = JBUI.scale(18);
+                int py = (h - ph) / 2;
+                g2.setColor(com.intellij.ui.ColorUtil.withAlpha(fg, sel ? 0.18 : 0.12));
+                g2.fillRoundRect(x, py, pw, ph, ph, ph);
+                // the "lines" icon: three short strokes
+                g2.setColor(com.intellij.util.ui.UIUtil.getContextHelpForeground());
+                g2.setStroke(new java.awt.BasicStroke(JBUI.scale(1.3f), java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+                int ix = x + JBUI.scale(5);
+                int iy = h / 2 - JBUI.scale(3);
+                g2.drawLine(ix, iy, ix + JBUI.scale(10), iy);
+                g2.drawLine(ix, iy + JBUI.scale(3), ix + JBUI.scale(10), iy + JBUI.scale(3));
+                g2.drawLine(ix, iy + JBUI.scale(6), ix + JBUI.scale(6), iy + JBUI.scale(6));
+                g2.setFont(small());
+                var sfm = g2.getFontMetrics();
+                g2.drawString(line, ix + JBUI.scale(14), (h - sfm.getHeight()) / 2 + sfm.getAscent());
+            }
+            finally {
+                g2.dispose();
+            }
+        }
     }
 
     /** Flat button with the same hover and pressed feedback as the toolbar buttons. */

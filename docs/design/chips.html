@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Merge Layout – pastilles de conflit</title>
+<style>
+:root{--bg:#1e1f22;--panel:#2b2d30;--border:#4e5157;--text:#dfe1e5;--dim:#868a91;--accent:#548af7;--sel:#2e436e;--hover:#393b40;
+--pill:#3a3d45;--pilltext:#b4b8bf;--conf:#c75450;--confbg:#472b2b;--badge:#5a5d63;--badgetext:#fff}
+body.light{--bg:#fff;--panel:#f7f8fa;--border:#c9ccd6;--text:#1e1f22;--dim:#6c707e;--accent:#3574f0;--sel:#dfe9fd;--hover:#ebecf0;
+--pill:#e8eaf0;--pilltext:#4b4e57;--conf:#db5860;--confbg:#fbe3e4;--badge:#8d909b;--badgetext:#fff}
+body{margin:0;background:var(--bg);color:var(--text);font:13px/1.4 Inter,"Segoe UI",system-ui,sans-serif;padding:24px 32px}
+h1{font-size:18px;margin:0 0 4px}h2{font-size:13px;margin:28px 0 8px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+p{color:var(--dim);margin:2px 0 10px;max-width:760px}
+button.theme{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 12px;cursor:pointer;float:right}
+.bar{display:flex;gap:6px;align-items:center;background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:6px 8px;overflow:hidden}
+.bar .actions{margin-left:auto;display:flex;gap:4px;padding-left:12px;white-space:nowrap}
+.act{padding:3px 10px;border-radius:6px;cursor:default}.act:hover{background:var(--hover)}
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 4px;border:1px solid var(--border);border-radius:13px;background:transparent;color:var(--text);cursor:pointer;white-space:nowrap;font:inherit}
+.chip:hover{background:var(--hover)}.chip.sel{background:var(--sel);border-color:var(--accent)}
+.n{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--badge);color:var(--badgetext);font-size:11px;font-weight:600;padding:0 4px;box-sizing:border-box}
+.chip.sel .n{background:var(--accent)}
+.name{color:var(--text)}.name.dim{color:var(--dim)}
+.ln{display:inline-flex;align-items:center;gap:3px;height:18px;padding:0 7px 0 5px;border-radius:9px;background:var(--pill);color:var(--pilltext);font-size:11px;font-variant-numeric:tabular-nums}
+.chip.sel .ln{background:rgba(84,138,247,.25);color:var(--text)}
+.ln svg{width:11px;height:11px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round}
+.conf{border-color:var(--conf)}
+.row{margin:10px 0 4px}.label{font-weight:600;margin-top:18px}
+.tip{display:inline-block;margin-top:6px;background:var(--panel);border:1px solid var(--border);border-radius:6px;padding:6px 10px;box-shadow:0 4px 12px #0006}
+.long{max-width:11ch;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:bottom}
+</style></head><body>
+<button class="theme" onclick="document.body.classList.toggle('light')">Thème clair / sombre</button>
+<h1>Pastilles de conflit – 4 propositions</h1>
+<p>Couleurs reprises de l'interface IntelliJ (nouvelle UI) : elles viendront du thème en vrai, donc elles suivent clair/sombre. Chaque barre montre : un conflit sélectionné (2), les autres, une pastille survolée (4 au survol). Les boutons à droite restent fixes.</p>
+<svg width="0" height="0" style="position:absolute"><symbol id="lines" viewBox="0 0 12 12"><path d="M2 3h8M2 6h8M2 9h5"/></symbol></svg>
+
+<h2>A – Numéro rond + nom, pastille « lignes » à la Twitch</h2>
+<p>Comme « favs ( ((•)) 1/16 ) » : le nom en texte, puis une petite pastille teintée avec une icône et le numéro de ligne. Le numéro de conflit reste un rond, identique à celui de la marge.</p>
+<div class="bar">
+ <button class="chip"><span class="n">1</span><span class="name">rule1</span><span class="ln"><svg><use href="#lines"/></svg>6</span></button>
+ <button class="chip sel"><span class="n">2</span><span class="name">rule2</span><span class="ln"><svg><use href="#lines"/></svg>12</span></button>
+ <button class="chip"><span class="n">3</span><span class="name">rule3</span><span class="ln"><svg><use href="#lines"/></svg>18</span></button>
+ <button class="chip"><span class="n">4</span><span class="name">calculateTotalAidForHouseholdWithMany…</span><span class="ln"><svg><use href="#lines"/></svg>24</span></button>
+ <div class="actions"><span class="act">Accept Left</span><span class="act">Accept Right</span><span class="act">Reset</span></div></div>
+
+<h2>B – Sans nom : numéro + pastille « lignes » seulement</h2>
+<p>La plus compacte (30 conflits tiennent beaucoup mieux). Le nom de la méthode passe dans l'infobulle et dans le bandeau de liaison.</p>
+<div class="bar">
+ <button class="chip"><span class="n">1</span><span class="ln"><svg><use href="#lines"/></svg>6</span></button>
+ <button class="chip sel"><span class="n">2</span><span class="ln"><svg><use href="#lines"/></svg>12</span></button>
+ <button class="chip"><span class="n">3</span><span class="ln"><svg><use href="#lines"/></svg>18</span></button>
+ <button class="chip"><span class="n">4</span><span class="ln"><svg><use href="#lines"/></svg>24</span></button>
+ <button class="chip"><span class="n">5</span><span class="ln"><svg><use href="#lines"/></svg>30</span></button>
+ <button class="chip"><span class="n">6</span><span class="ln"><svg><use href="#lines"/></svg>36</span></button>
+ <button class="chip"><span class="n">7</span><span class="ln"><svg><use href="#lines"/></svg>42</span></button>
+ <button class="chip"><span class="n">8</span><span class="ln"><svg><use href="#lines"/></svg>48</span></button>
+ <div class="actions"><span class="act">Accept Left</span><span class="act">Accept Right</span><span class="act">Reset</span></div></div>
+<div class="tip">Conflit 3 · <b>rule3</b> · ligne 18</div>
+
+<h2>C – Nom coupé à 11 caractères + ligne</h2>
+<p>Garde le côté « mignon » : le nom est tronqué avec « … », le numéro de ligne reste entier, l'infobulle donne le nom complet.</p>
+<div class="bar">
+ <button class="chip"><span class="n">1</span><span class="name">rule1</span><span class="ln"><svg><use href="#lines"/></svg>6</span></button>
+ <button class="chip sel"><span class="n">2</span><span class="name">rule2</span><span class="ln"><svg><use href="#lines"/></svg>12</span></button>
+ <button class="chip"><span class="n">3</span><span class="name long">calculateTotalAidForHousehold</span><span class="ln"><svg><use href="#lines"/></svg>18</span></button>
+ <button class="chip"><span class="n">4</span><span class="name">main</span><span class="ln"><svg><use href="#lines"/></svg>24</span></button>
+ <button class="chip"><span class="n">5</span><span class="name dim">(hors méthode)</span><span class="ln"><svg><use href="#lines"/></svg>30</span></button>
+ <div class="actions"><span class="act">Accept Left</span><span class="act">Accept Right</span><span class="act">Reset</span></div></div>
+
+<h2>D – Numéro dans la pastille « lignes », sans rond</h2>
+<p>Une seule pastille par conflit : « ② ≡ 18 » en un bloc. Le nom de la méthode apparaît seulement sur la pastille sélectionnée.</p>
+<div class="bar">
+ <button class="chip" style="padding:0 8px"><b>1</b><span class="ln"><svg><use href="#lines"/></svg>6</span></button>
+ <button class="chip sel" style="padding:0 8px"><b>2</b><span class="name">rule2</span><span class="ln"><svg><use href="#lines"/></svg>12</span></button>
+ <button class="chip" style="padding:0 8px"><b>3</b><span class="ln"><svg><use href="#lines"/></svg>18</span></button>
+ <button class="chip" style="padding:0 8px"><b>4</b><span class="ln"><svg><use href="#lines"/></svg>24</span></button>
+ <button class="chip" style="padding:0 8px"><b>5</b><span class="ln"><svg><use href="#lines"/></svg>30</span></button>
+ <div class="actions"><span class="act">Accept Left</span><span class="act">Accept Right</span><span class="act">Reset</span></div></div>
+
+<h2>Dans tous les cas</h2>
+<p>Le conflit résolu quitte la barre. Le sélectionné est bleu (couleur d'accent du thème), jamais vert (réservé à « ajouté »). Le numéro garde la même valeur qu'à gauche, à droite et dans le Result. Les boutons d'action restent fixés à droite.</p>
+</body></html>

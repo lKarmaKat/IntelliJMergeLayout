@@ -25,7 +25,19 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
         TARGETED
     }
 
+    /** What a conflict pastille of the bar shows besides its number and line. */
+    public enum ChipStyle {
+        /** The whole method name. */
+        FULL_NAME,
+        /** The method name cut to a maximum length (hover shows the whole name). */
+        TRUNCATED_NAME,
+        /** No name; hover shows the method name. */
+        NUMBER_ONLY
+    }
+
     public static final class State {
+        public ChipStyle chipStyle = ChipStyle.TRUNCATED_NAME;
+        public int chipNameLength = 15;
         public Layout layout = Layout.STACKED;
         public TopMode topMode = TopMode.FULL_FILE;
         /** Targeted mode: keep every change visible (fold only unchanged code) instead of only the selected conflict. */
@@ -44,6 +56,22 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
 
     public @NotNull TopMode getTopMode() {
         return state.topMode == null ? TopMode.FULL_FILE : state.topMode;
+    }
+
+    public @NotNull ChipStyle getChipStyle() {
+        return state.chipStyle == null ? ChipStyle.TRUNCATED_NAME : state.chipStyle;
+    }
+
+    public void setChipStyle(@NotNull ChipStyle style) {
+        state.chipStyle = style;
+    }
+
+    public int getChipNameLength() {
+        return Math.max(4, state.chipNameLength);
+    }
+
+    public void setChipNameLength(int length) {
+        state.chipNameLength = Math.max(4, length);
     }
 
     public boolean isShowAllChanges() {
