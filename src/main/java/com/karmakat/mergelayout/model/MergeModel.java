@@ -79,8 +79,9 @@ public final class MergeModel {
     }
 
     /** Called after every operation and every tracked edit of the Result, when ranges or states may have changed. */
-    public void addChangeListener(@NotNull Runnable listener) {
+    public @NotNull Runnable addChangeListener(@NotNull Runnable listener) {
         listeners.add(listener);
+        return () -> listeners.remove(listener); // call to unregister (NFR-3)
     }
 
     private void fireChanged() {

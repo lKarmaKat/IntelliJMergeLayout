@@ -45,6 +45,7 @@ final class MergeDecorator implements Disposable {
     private final EditorEx right;
     private final List<RangeHighlighter> highlighters = new ArrayList<>();
     private final List<MarkupModel> owners = new ArrayList<>();
+    private final Runnable removeListener;
     private boolean disposed;
 
     MergeDecorator(@NotNull MergeModel model, @NotNull EditorEx left, @NotNull EditorEx result, @NotNull EditorEx right) {
@@ -55,7 +56,7 @@ final class MergeDecorator implements Disposable {
         left.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, left, ChangeActions.Where.LEFT)));
         right.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, right, ChangeActions.Where.RIGHT)));
         result.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, result, ChangeActions.Where.RESULT)));
-        model.addChangeListener(this::refresh);
+        removeListener = model.addChangeListener(this::refresh);
         refresh();
     }
 
@@ -160,6 +161,7 @@ final class MergeDecorator implements Disposable {
     @Override
     public void dispose() {
         disposed = true;
+        removeListener.run();
         clear();
     }
 

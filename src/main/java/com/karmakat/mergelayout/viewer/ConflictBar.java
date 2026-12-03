@@ -1,5 +1,8 @@
 package com.karmakat.mergelayout.viewer;
 
+import com.intellij.openapi.Disposable;
+import com.intellij.openapi.editor.event.CaretEvent;
+import com.intellij.openapi.editor.event.CaretListener;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.project.Project;
 import com.intellij.ui.components.JBScrollPane;
@@ -24,7 +27,7 @@ import java.util.List;
  * One chip per open conflict (number, symbol or line range, lines), plus Accept Left / Accept Right / Reset for the
  * selected one (FR-6). Real buttons with accessible names (NFR-7). A resolved conflict leaves the bar (FR-13).
  */
-final class ConflictBar extends JPanel {
+final class ConflictBar extends JPanel implements Disposable {
     private final MergeModel model;
     private final EditorEx left;
     private final EditorEx result;
@@ -34,7 +37,10 @@ final class ConflictBar extends JPanel {
     private final JButton acceptLeft = new JButton(MergeLayoutBundle.message("action.accept.left"));
     private final JButton acceptRight = new JButton(MergeLayoutBundle.message("action.accept.right"));
     private final JButton reset = new JButton(MergeLayoutBundle.message("action.reset"));
+    private final Runnable removeListener;
     private @Nullable MergeChange selected;
+    private String signature = "";
+    private final java.util.Map<MergeChange, String> symbols = new java.util.IdentityHashMap<>();
 
     ConflictBar(@NotNull MergeModel model, @Nullable Project project, @NotNull EditorEx left, @NotNull EditorEx result, @NotNull EditorEx right) {
         super(new BorderLayout());
@@ -59,8 +65,19 @@ final class ConflictBar extends JPanel {
             MergeChange target = resetTarget();
             if (target != null) model.reset(target);
         });
-        model.addChangeListener(this::rebuild);
+        removeListener = model.addChangeListener(this::rebuild);
+        result.getCaretModel().addCaretListener(new CaretListener() {
+            @Override
+            public void caretPositionChanged(@NotNull CaretEvent event) {
+                reset.setEnabled(resetTarget() != null);
+            }
+        }, this);
         rebuild();
+    }
+
+    @Override
+    public void dispose() {
+        removeListener.run();
     }
 
     @Nullable MergeChange selected() {
@@ -70,7 +87,10 @@ final class ConflictBar extends JPanel {
     /** The text of the chip of a conflict. */
     @NotNull String chipText(@NotNull MergeChange c) {
         String lines = c.result().displayLines();
-        String symbol = SymbolFinder.symbolAt(project, result.getDocument(), c.result().start());
+        // While the document is not committed the lookup answers null: keep the last known name instead of flickering.
+        String found = SymbolFinder.symbolAt(project, result.getDocument(), c.result().start());
+        if (found != null) symbols.put(c, found);
+        String symbol = symbols.get(c);
         return symbol == null
                ? MergeLayoutBundle.message("bar.chip.plain", c.conflictNumber(), lines)
                : MergeLayoutBundle.message("bar.chip.symbol", c.conflictNumber(), symbol, lines);
@@ -103,20 +123,31 @@ final class ConflictBar extends JPanel {
     private void rebuild() {
         List<MergeChange> open = model.openConflicts();
         if (selected == null || selected.isResolved()) selected = open.isEmpty() ? null : open.get(0);
-        chips.removeAll();
+        // Rebuild the chips only when what they show changed: typing in the Result must not recreate buttons (focus, cost).
+        StringBuilder sig = new StringBuilder();
+        List<String> texts = new java.util.ArrayList<>();
         for (MergeChange c : open) {
-            JToggleButton chip = new JToggleButton(chipText(c), c == selected);
-            chip.getAccessibleContext().setAccessibleName(chip.getText());
-            chip.addActionListener(e -> select(c, true));
-            chips.add(chip);
+            String text = chipText(c);
+            texts.add(text);
+            sig.append(text).append(c == selected ? '*' : '|');
+        }
+        if (!sig.toString().equals(signature)) {
+            signature = sig.toString();
+            chips.removeAll();
+            for (int i = 0; i < open.size(); i++) {
+                MergeChange c = open.get(i);
+                JToggleButton chip = new JToggleButton(texts.get(i), c == selected);
+                chip.getAccessibleContext().setAccessibleName(MergeLayoutBundle.message("bar.chip.accessible", texts.get(i)));
+                chip.addActionListener(e -> select(c, true));
+                chips.add(chip);
+            }
+            chips.revalidate();
+            chips.repaint();
         }
         boolean any = selected != null;
         acceptLeft.setEnabled(any);
         acceptRight.setEnabled(any);
         reset.setEnabled(resetTarget() != null);
-        setVisible(true);
-        chips.revalidate();
-        chips.repaint();
     }
 
     @NotNull JComponent chipsForTests() {

@@ -75,3 +75,8 @@ Si le calcul à trois voies échoue (fichier trop gros, erreur), on ne bascule *
 - Navigation sans bouclage : « suivant » est désactivé après le dernier changement, « précédent » avant le premier.
 - Le scroll synchronisé n'est pas testable en headless (pas de fenêtre) : vérification visuelle à faire par l'utilisateur (checklist phase 4). Le mapping de lignes est testé en unitaire.
 - P4 revue : saut de navigation sans animation (corrigé). `ScrollSynchronizer` réactive l'animation après son propre scroll : il est seul appelant, risque théorique, laissé tel quel. Mineurs reportés à P9 : mapper figé si le modèle est recréé, `conflictsOnly` testé en P5.
+
+## P5 — décisions de revue
+- Écouteurs du modèle désormais désinscrits (`addChangeListener` renvoie un « remover », appelé au dispose du décorateur et de la barre).
+- Puces reconstruites seulement si leur contenu change ; nom de symbole mis en cache tant que le document n'est pas committé (pas de clignotement).
+- Contraste de la pastille (`Component.borderColor`) et nom PSI sur un vrai dépôt : à vérifier au `runIde` (checklist phase 4).

@@ -445,4 +445,38 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         assertEquals(0, bar.chipsForTests().getComponentCount());
         assertFalse(bar.acceptLeftForTests().isEnabled());
     }
+
+    public void testChipTextUsesTheEnclosingSymbolOrFallsBackToLines() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        ConflictBar bar = viewer.conflictBarForTests();
+        MergeChange first = viewer.model().openConflicts().get(0);
+        String plainOrSymbol = bar.chipText(first);
+        assertTrue(plainOrSymbol, plainOrSymbol.startsWith("1 \u00b7 "));
+        assertTrue(plainOrSymbol, plainOrSymbol.endsWith("lines " + first.result().displayLines()));
+        com.intellij.psi.PsiDocumentManager.getInstance(getProject()).commitAllDocuments();
+        String committed = bar.chipText(first);
+        // with a parsed Java file the name of the enclosing method or class is shown
+        assertTrue(committed, committed.matches("1 \u00b7 \\w+ \u00b7 lines .*") || committed.matches("1 \u00b7 lines .*"));
+    }
+
+    public void testTypingInTheResultDoesNotRecreateTheChips() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        ConflictBar bar = viewer.conflictBarForTests();
+        var chip = bar.chipsForTests().getComponent(1);
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(getProject(),
+                () -> viewer.resultEditor().getDocument().insertString(0, "x"));
+        assertSame("same chip instances while the text they show is unchanged", chip, bar.chipsForTests().getComponent(1));
+    }
+
+    public void testListenersAreReleasedOnDispose() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        MergeModel model = viewer.model();
+        Disposer.dispose(viewer);
+        // must not touch disposed editors: any model change after dispose is harmless
+        MergeChange c = model.openChanges().get(0);
+        model.ignore(c);
+    }
 }

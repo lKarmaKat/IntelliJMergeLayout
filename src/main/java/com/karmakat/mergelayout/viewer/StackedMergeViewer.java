@@ -327,6 +327,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             new ScrollSynchronizer(created, leftEditor, rightEditor, disposable);
             ConflictBar bar = new ConflictBar(created, project, leftEditor, resultEditor, rightEditor);
             conflictBar = bar;
+            Disposer.register(disposable, bar);
             resultPanel.add(bar, BorderLayout.NORTH);
             resultPanel.revalidate();
             model = created;
