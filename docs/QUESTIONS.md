@@ -88,3 +88,10 @@ Si le calcul à trois voies échoue (fichier trop gros, erreur), on ne bascule *
 - Reportés (vérification visuelle / P9) : conflit réellement collé en bas des volets du haut quand la fenêtre est plus courte que le volet (inlay de bloc ou marge) ; séparateurs de changements cachés dessinés sur les lignes de bord ; position de scroll perdue en quittant le mode ; ordre barre/titre/bande ; icône de pastille sur la bande ; test de la page de réglages.
 - P6 : le libellé de bande résolue garde le numéro (FR-13 voudrait le retirer) ; mineurs 9, 10, 12, 14 de docs/reviews/P6.md à traiter en P9 / checklist phase 4.
 - P7 : marqueur d'un bloc résolu vide placé sur la ligne suivante, police fixe 13 px, pas de test d'édition manuelle après résolution : à valider visuellement / P9.
+
+## P8 — décisions de revue
+- Undo/redo : chaque opération du modèle est une commande unique ; deux `UndoableAction` publiques (avant/après) restaurent plages, états et drapeau « édité » après l'annulation/le rétablissement du document. Testé avec le vrai `UndoManager`.
+- Compteur : rafraîchi par l'écouteur du modèle (après le changement d'état). Notification unique par opération groupée.
+- Zones éditées à la main : ignorées par « Apply non-conflicting » et « Resolve automatically » (comme le natif) ; Accept explicite les écrase.
+- « Resolve automatically » : cas triviaux + conflits fusionnables par `MergeResolveUtil.tryResolve` (API publique, vérifiée par javap) ; état `AUTO_RESOLVED`, sans provenance.
+- Reportés (visuel/P9) : barre native « Apply non-conflicting changes: Left/All/Right » en boutons visibles au lieu d'un menu déroulant ; entrée « Resolve using… » du menu contextuel (abandonnée : Accept Left/Right/Ignore couvrent le besoin) ; libellé de la baguette ; `DO_NOT_REQUEST_CONFIRMATION` sur l'undo groupé ; le changement de layout via l'engrenage ne s'applique qu'au prochain merge.

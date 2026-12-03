@@ -304,6 +304,11 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     }
 
     @TestOnly
+    @NotNull String statusTextForTests() {
+        return statusLabel.getText();
+    }
+
+    @TestOnly
     @Nullable TargetedView targetedViewForTests() {
         return targeted;
     }
@@ -372,7 +377,10 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             MergeModel created = new MergeModel(Lines.split(left), Lines.split(base), Lines.split(right), fragments,
                                                 new DocumentResultText(project, resultDocument,
                                                                        MergeLayoutBundle.message("command.resolve")));
+            created.setConflictResolver(com.karmakat.mergelayout.model.ThreeWayDiffer.platformResolver());
             resultDocument.addDocumentListener(new ResultTracker(created), disposable);
+            Runnable removeStatusListener = created.addChangeListener(this::updateStatus); // after the state changed, not before
+            Disposer.register(disposable, removeStatusListener::run);
             MergeDecorator decorator = new MergeDecorator(created, leftEditor, resultEditor, rightEditor);
             Disposer.register(disposable, decorator);
             decorators = decorator;
@@ -451,7 +459,6 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         public void documentChanged(@NotNull DocumentEvent event) {
             int newEndLine = resultDocument.getLineNumber(event.getOffset() + event.getNewLength());
             tracked.onResultLinesReplaced(editStartLine, editOldEndLine + 1, newEndLine - editStartLine + 1);
-            updateStatus();
         }
     }
 

@@ -9,6 +9,19 @@ import java.util.List;
  * {@code '\n'} keeping a trailing empty line, so {@code "a\nb\n"} has three lines.
  */
 public interface ResultText {
+    /** Runs {@code operations} so that they undo as a single step, when the backing store supports it. */
+    default void group(@NotNull Runnable operations) {
+        operations.run();
+    }
+
+    /** Registers a step run after the document edits of the current command are undone (no-op without undo support). */
+    default void onUndo(@NotNull Runnable restore) {
+    }
+
+    /** Registers a step run after the document edits of the current command are redone (no-op without undo support). */
+    default void onRedo(@NotNull Runnable restore) {
+    }
+
     /**
      * Replaces lines {@code [startLine, endLine)} by {@code lines} (which may be empty or longer), as if the
      * list of lines were edited: the text keeps exactly one newline between two consecutive lines.
@@ -18,10 +31,5 @@ public interface ResultText {
      * lines removes the newline before them; appending after the last line adds one). To be verified against
      * {@link InMemoryResultText} in the P2 tests.
      */
-    /** Runs {@code operations} so that they undo as a single step, when the backing store supports it. */
-    default void group(@NotNull Runnable operations) {
-        operations.run();
-    }
-
     void replaceLines(int startLine, int endLine, @NotNull List<String> lines);
 }

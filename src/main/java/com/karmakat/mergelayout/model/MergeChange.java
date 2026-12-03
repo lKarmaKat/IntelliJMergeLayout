@@ -12,6 +12,7 @@ public final class MergeChange {
     private final int conflictNumber;
     private LineRange result;
     private ChangeState state = ChangeState.OPEN;
+    private boolean edited;
 
     MergeChange(int index, @NotNull ChangeType type, @NotNull LineRange left, @NotNull LineRange base,
                 @NotNull LineRange right, int conflictNumber) {
@@ -79,7 +80,7 @@ public final class MergeChange {
         return switch (state) {
             case APPLIED_LEFT -> Side.LEFT;
             case APPLIED_RIGHT -> Side.RIGHT;
-            case OPEN, IGNORED -> null;
+            case OPEN, IGNORED, AUTO_RESOLVED -> null;
         };
     }
 
@@ -108,6 +109,15 @@ public final class MergeChange {
 
     void setResult(@NotNull LineRange result) {
         this.result = result;
+    }
+
+    /** The user typed in this zone while it was open: batch actions leave it alone, like the native ones. */
+    public boolean isEdited() {
+        return edited;
+    }
+
+    void setEdited(boolean edited) {
+        this.edited = edited;
     }
 
     void setState(@NotNull ChangeState state) {

@@ -21,6 +21,9 @@ public final class MergeModel {
     private final List<MergeChange> changes;
     private final List<Runnable> listeners = new ArrayList<>();
     private boolean applyingOwnEdit;
+    private @Nullable ConflictResolver autoResolver;
+    private int operationDepth;
+    private boolean dirty;
 
     public MergeModel(@NotNull List<String> leftLines, @NotNull List<String> baseLines, @NotNull List<String> rightLines,
                       @NotNull List<RawFragment> fragments, @NotNull ResultText resultText) {
@@ -85,6 +88,10 @@ public final class MergeModel {
     }
 
     private void fireChanged() {
+        if (operationDepth > 0) { // a batch notifies once, at its end
+            dirty = true;
+            return;
+        }
         for (Runnable l : List.copyOf(listeners)) l.run();
     }
 
@@ -111,26 +118,32 @@ public final class MergeModel {
     /** Puts the {@code side} version of the zone in the Result and marks the change resolved. */
     public void accept(@NotNull MergeChange change, @NotNull Side side) {
         checkOwned(change);
-        List<String> source = side == Side.LEFT ? slice(leftLines, change.left()) : slice(rightLines, change.right());
-        replaceResult(change, source);
-        change.setState(side == Side.LEFT ? ChangeState.APPLIED_LEFT : ChangeState.APPLIED_RIGHT);
-        fireChanged();
+        operate(() -> {
+            List<String> source = side == Side.LEFT ? slice(leftLines, change.left()) : slice(rightLines, change.right());
+            replaceResult(change, source);
+            change.setState(side == Side.LEFT ? ChangeState.APPLIED_LEFT : ChangeState.APPLIED_RIGHT);
+            change.setEdited(false);
+        });
     }
 
     /** Keeps the base version in the Result and marks the change resolved (ignored). */
     public void ignore(@NotNull MergeChange change) {
         checkOwned(change);
-        replaceResult(change, slice(baseLines, change.base()));
-        change.setState(ChangeState.IGNORED);
-        fireChanged();
+        operate(() -> {
+            replaceResult(change, slice(baseLines, change.base()));
+            change.setState(ChangeState.IGNORED);
+            change.setEdited(false);
+        });
     }
 
     /** Restores the base version in the Result and re-opens the change. */
     public void reset(@NotNull MergeChange change) {
         checkOwned(change);
-        replaceResult(change, slice(baseLines, change.base()));
-        change.setState(ChangeState.OPEN);
-        fireChanged();
+        operate(() -> {
+            replaceResult(change, slice(baseLines, change.base()));
+            change.setState(ChangeState.OPEN);
+            change.setEdited(false);
+        });
     }
 
     /**
@@ -141,7 +154,7 @@ public final class MergeModel {
     public int applyNonConflicting(@Nullable Side side) {
         List<MergeChange> todo = new ArrayList<>();
         for (MergeChange c : changes) {
-            if (c.isResolved()) continue;
+            if (c.isResolved() || c.isEdited()) continue; // never overwrite what the user typed
             switch (c.type()) {
                 case SAME_ON_BOTH -> todo.add(c);
                 case LEFT_ONLY -> { if (side != Side.RIGHT) todo.add(c); }
@@ -153,24 +166,103 @@ public final class MergeModel {
         return todo.size();
     }
 
-    /** "Resolve automatically": only the trivial cases, i.e. the same change made on both sides. Returns the count. */
+    /**
+     * "Resolve automatically": the same change made on both sides, and, when a {@link ConflictResolver} is set,
+     * the conflicts it can merge. Zones the user edited are skipped. Undoes as a single step; returns the count.
+     */
     public int resolveAutomatically() {
-        List<MergeChange> todo = new ArrayList<>();
+        List<MergeChange> same = new ArrayList<>();
+        List<MergeChange> merged = new ArrayList<>();
+        List<List<String>> mergedText = new ArrayList<>();
         for (MergeChange c : changes) {
-            if (!c.isResolved() && c.type() == ChangeType.SAME_ON_BOTH) todo.add(c);
+            if (c.isResolved() || c.isEdited()) continue;
+            if (c.type() == ChangeType.SAME_ON_BOTH) {
+                same.add(c);
+            }
+            else if (c.type() == ChangeType.CONFLICT && autoResolver != null) {
+                List<String> text = autoResolver.tryResolve(slice(leftLines, c.left()), slice(baseLines, c.base()), slice(rightLines, c.right()));
+                if (text != null) {
+                    merged.add(c);
+                    mergedText.add(text);
+                }
+            }
         }
-        applyAll(todo);
-        return todo.size();
+        if (same.isEmpty() && merged.isEmpty()) return 0;
+        operate(() -> {
+            for (MergeChange c : same) accept(c, Side.LEFT);
+            for (int i = 0; i < merged.size(); i++) {
+                replaceResult(merged.get(i), mergedText.get(i));
+                merged.get(i).setState(ChangeState.AUTO_RESOLVED);
+            }
+        });
+        return same.size() + merged.size();
+    }
+
+    public void setConflictResolver(@Nullable ConflictResolver resolver) {
+        this.autoResolver = resolver;
     }
 
     private void applyAll(@NotNull List<MergeChange> todo) {
         if (todo.isEmpty()) return;
-        resultText.group(() -> {
+        operate(() -> {
             for (MergeChange c : todo) {
                 Side from = c.type() == ChangeType.RIGHT_ONLY ? Side.RIGHT : Side.LEFT;
                 accept(c, from);
             }
         });
+    }
+
+    /**
+     * Runs a change of the Result as one undo step, and makes undo/redo restore the model (ranges, states) together
+     * with the document: the snapshot before is restored once the document edits are undone, the one after once
+     * they are redone. Nested operations join the outermost one.
+     */
+    private void operate(@NotNull Runnable operation) {
+        if (operationDepth > 0) {
+            operation.run();
+            return;
+        }
+        operationDepth++;
+        try {
+            resultText.group(() -> {
+                Snapshot before = snapshot();
+                resultText.onUndo(() -> restore(before));
+                operation.run();
+                Snapshot after = snapshot();
+                resultText.onRedo(() -> restore(after));
+            });
+        }
+        finally {
+            operationDepth--;
+        }
+        dirty = false;
+        fireChanged(); // once per operation, after the states changed
+    }
+
+    private record Snapshot(LineRange[] results, ChangeState[] states, boolean[] edited) {
+    }
+
+    private @NotNull Snapshot snapshot() {
+        LineRange[] results = new LineRange[changes.size()];
+        ChangeState[] states = new ChangeState[changes.size()];
+        boolean[] edited = new boolean[changes.size()];
+        for (int i = 0; i < results.length; i++) {
+            MergeChange c = changes.get(i);
+            results[i] = c.result();
+            states[i] = c.state();
+            edited[i] = c.isEdited();
+        }
+        return new Snapshot(results, states, edited);
+    }
+
+    private void restore(@NotNull Snapshot s) {
+        for (int i = 0; i < s.results().length; i++) {
+            MergeChange c = changes.get(i);
+            c.setResult(s.results()[i]);
+            c.setState(s.states()[i]);
+            c.setEdited(s.edited()[i]);
+        }
+        fireChanged();
     }
 
     private void checkOwned(@NotNull MergeChange change) {
@@ -212,6 +304,9 @@ public final class MergeModel {
         int previousEnd = 0;
         for (MergeChange c : changes) {
             LineRange r = c.result();
+            boolean touches = insertion ? (startLine > r.start() && startLine < r.end())
+                                        : (startLine < r.end() && endLine > r.start()) || (r.isEmpty() && startLine <= r.start() && endLine > r.start());
+            if (touches && !c.isResolved()) c.setEdited(true);
             int start = mapBoundary(r.start(), startLine, endLine, newLineCount, delta, insertion, true, r.isEmpty());
             int end = mapBoundary(r.end(), startLine, endLine, newLineCount, delta, insertion, false, r.isEmpty());
             // An edit overlapping several changes can map their boundaries onto each other:

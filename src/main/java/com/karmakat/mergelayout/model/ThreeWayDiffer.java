@@ -15,6 +15,16 @@ public final class ThreeWayDiffer {
     private ThreeWayDiffer() {
     }
 
+    /** The platform's public automatic conflict resolver ({@code MergeResolveUtil}), as used by the native "Resolve automatically". */
+    public static @NotNull ConflictResolver platformResolver() {
+        return (left, base, right) -> {
+            String nl = Character.toString((char) 10);
+            CharSequence merged = com.intellij.diff.comparison.MergeResolveUtil.tryResolve(
+                    String.join(nl, left), String.join(nl, base), String.join(nl, right));
+            return merged == null ? null : Lines.split(merged.toString());
+        };
+    }
+
     public static @NotNull List<RawFragment> compute(@NotNull String left, @NotNull String base, @NotNull String right,
                                                      @NotNull ProgressIndicator indicator) {
         List<MergeLineFragment> fragments = ComparisonManager.getInstance()

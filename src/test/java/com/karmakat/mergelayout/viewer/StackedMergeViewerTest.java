@@ -615,4 +615,44 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         assertTrue(columns.isSelected(e));
         assertFalse(((com.intellij.openapi.actionSystem.ToggleAction) children[0]).isSelected(e));
     }
+
+    public void testUndoRedoKeepTheModelCoherentWithTheDocument() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        MergeModel model = viewer.model();
+        var doc = viewer.resultEditor().getDocument();
+        String base = doc.getText();
+        var conflict = model.openConflicts().get(0);
+        var fileEditor = com.intellij.openapi.fileEditor.impl.text.TextEditorProvider.getInstance().getTextEditor(viewer.resultEditor());
+        var undo = com.intellij.openapi.command.undo.UndoManager.getInstance(getProject());
+
+        model.accept(conflict, Side.LEFT);
+        String accepted = doc.getText();
+        assertEquals(2, model.openConflictCount());
+        undo.undo(fileEditor);
+        assertEquals(base, doc.getText());
+        assertFalse("undo re-opens the conflict", conflict.isResolved());
+        assertEquals(3, model.openConflictCount());
+        assertEquals("status counter follows the undo", 3, model.openConflicts().size());
+        assertTrue(viewer.statusTextForTests().contains("3 conflicts"));
+
+        undo.redo(fileEditor);
+        assertEquals(accepted, doc.getText());
+        assertTrue(conflict.isResolved());
+        assertTrue(viewer.statusTextForTests().contains("2 conflicts"));
+
+        // after undo/redo the ranges are right: Reset restores exactly the base
+        model.reset(conflict);
+        assertEquals(base, doc.getText());
+        model.accept(model.openConflicts().get(2), Side.RIGHT);
+        undo.undo(fileEditor);
+        assertEquals(base, doc.getText());
+    }
+
+    public void testStatusCounterIsNeverOneStepBehind() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        viewer.model().accept(viewer.model().openConflicts().get(0), Side.RIGHT);
+        assertTrue(viewer.statusTextForTests(), viewer.statusTextForTests().contains("2 conflicts"));
+    }
 }

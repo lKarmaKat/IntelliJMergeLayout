@@ -28,6 +28,33 @@ public final class DocumentResultText implements ResultText {
     }
 
     @Override
+    public void onUndo(@NotNull Runnable restore) {
+        register(restore, null);
+    }
+
+    @Override
+    public void onRedo(@NotNull Runnable restore) {
+        register(null, restore);
+    }
+
+    private void register(@Nullable Runnable onUndo, @Nullable Runnable onRedo) {
+        var manager = project == null ? com.intellij.openapi.command.undo.UndoManager.getGlobalInstance()
+                                      : com.intellij.openapi.command.undo.UndoManager.getInstance(project);
+        var reference = com.intellij.openapi.command.undo.DocumentReferenceManager.getInstance().create(document);
+        manager.undoableActionPerformed(new com.intellij.openapi.command.undo.BasicUndoableAction(reference) {
+            @Override
+            public void undo() {
+                if (onUndo != null) onUndo.run();
+            }
+
+            @Override
+            public void redo() {
+                if (onRedo != null) onRedo.run();
+            }
+        });
+    }
+
+    @Override
     public void group(@NotNull Runnable operations) {
         // Nested commands join the outer one: the whole batch becomes one undo step.
         com.intellij.openapi.command.CommandProcessor.getInstance().executeCommand(project, operations, commandName, null);
