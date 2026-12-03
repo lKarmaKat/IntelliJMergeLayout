@@ -329,12 +329,12 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
 
         MergeChange conflict = model.changes().stream().filter(c -> c.type() == ChangeType.CONFLICT).findFirst().orElseThrow();
         model.accept(conflict, Side.LEFT);
-        // a resolved conflict keeps its dimmed Left/Right zone, accept arrow and badge (3 each side), plus the provenance mark
-        assertEquals(38 - 10 + 1 + 6, viewer.highlighterCountForTests());
+        // the taken side loses its marks; the other side keeps zone, accept arrow and badge (3), plus the provenance mark
+        assertEquals(38 - 10 + 1 + 3, viewer.highlighterCountForTests());
         model.reset(conflict);
         assertEquals(38, viewer.highlighterCountForTests());
         model.ignore(conflict);
-        assertEquals(38 - 10 + 6, viewer.highlighterCountForTests());
+        assertEquals(38 - 10, viewer.highlighterCountForTests());
     }
 
     public void testContextMenuActionsActOnTheChangeUnderTheCaret() throws Exception {

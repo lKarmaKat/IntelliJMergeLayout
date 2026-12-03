@@ -18,6 +18,7 @@ import com.intellij.openapi.editor.markup.TextAttributes;
 import com.intellij.openapi.editor.impl.ContextMenuPopupHandler;
 import com.karmakat.mergelayout.MergeLayoutBundle;
 import com.karmakat.mergelayout.model.ChangeKind;
+import com.karmakat.mergelayout.model.ChangeState;
 import com.karmakat.mergelayout.model.LineRange;
 import com.karmakat.mergelayout.model.MergeChange;
 import com.karmakat.mergelayout.model.MergeModel;
@@ -81,11 +82,13 @@ final class MergeDecorator implements Disposable {
         clear();
         for (MergeChange change : model.changes()) {
             if (change.provenance() != null) addProvenance(change, change.provenance());
-            // A resolved change keeps its Left/Right marks (same colour, accept arrows only): one side can be taken and
-            // pieces of the other still imported afterwards. The Result mark goes away.
+            // A resolved conflict keeps the mark of the side that was NOT taken (accept arrow only): one side can be
+            // taken and pieces of the other still imported afterwards. The taken side and the Result mark go away.
             boolean resolved = change.isResolved();
-            if (change.affects(Side.LEFT)) decorateSide(left, Side.LEFT, change, resolved);
-            if (change.affects(Side.RIGHT)) decorateSide(right, Side.RIGHT, change, resolved);
+            boolean keepLeft = !resolved || (change.isConflict() && change.state() == ChangeState.APPLIED_RIGHT);
+            boolean keepRight = !resolved || (change.isConflict() && change.state() == ChangeState.APPLIED_LEFT);
+            if (change.affects(Side.LEFT) && keepLeft) decorateSide(left, Side.LEFT, change, resolved);
+            if (change.affects(Side.RIGHT) && keepRight) decorateSide(right, Side.RIGHT, change, resolved);
             if (resolved) continue;
             draw(result, change.result(), change.resultKind());
             if (change.isConflict()) {

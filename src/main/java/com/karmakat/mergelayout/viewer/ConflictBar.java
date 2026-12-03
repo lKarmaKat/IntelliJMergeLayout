@@ -95,10 +95,24 @@ final class ConflictBar extends JPanel implements Disposable {
         // While the document is not committed the lookup answers null: keep the last known name instead of flickering.
         String found = SymbolFinder.symbolAt(project, result.getDocument(), c.result().start());
         if (found != null) symbols.put(c, found);
+        else if (project != null && !symbols.containsKey(c)) rebuildWhenParsed();
         String symbol = symbols.get(c);
         return symbol == null
                ? MergeLayoutBundle.message("bar.chip.plain", c.conflictNumber(), lines)
                : MergeLayoutBundle.message("bar.chip.symbol", c.conflictNumber(), symbol, lines);
+    }
+
+    private boolean rebuildScheduled;
+
+    /** The PSI is not committed yet: show the names as soon as it is, instead of on the next click. */
+    private void rebuildWhenParsed() {
+        if (rebuildScheduled || project == null || project.isDisposed()) return;
+        if (com.intellij.psi.PsiDocumentManager.getInstance(project).isCommitted(result.getDocument())) return; // nothing to wait for
+        rebuildScheduled = true;
+        com.intellij.psi.PsiDocumentManager.getInstance(project).performLaterWhenAllCommitted(() -> {
+            rebuildScheduled = false;
+            if (!project.isDisposed()) rebuild();
+        });
     }
 
     void select(@Nullable MergeChange change, boolean reveal) {
