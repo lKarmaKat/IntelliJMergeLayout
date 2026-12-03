@@ -1,0 +1,62 @@
+package demo;
+
+public class AidCalculator {
+
+    private static final double RATE = 0.10;
+
+    public double computeAid(double income, int children, boolean single) {
+        double base = income * RATE;
+        return base + children * 100 + (single ? 250 : 0);
+    }
+
+    // ------------------------------------------------
+    // Section separator (identical on every side)
+    // ------------------------------------------------
+
+    public double applyCap(double amount) {
+        if (amount > 6000) {
+            return 6000;
+        }
+        return amount;
+    }
+
+    // ------------------------------------------------
+    // Section separator (identical on every side)
+    // ------------------------------------------------
+
+    public double roundAmount(double amount) {
+        return Math.floor(amount);
+    }
+
+    // ------------------------------------------------
+    // Section separator (identical on every side)
+    // ------------------------------------------------
+
+    public String formatLabel(double amount) {
+        return "Aid: " + amount;
+    }
+
+    // ------------------------------------------------
+    // Section separator (identical on every side)
+    // ------------------------------------------------
+
+    public boolean isLegacyEligible(double income) {
+        return income < 20000;
+    }
+
+    // ------------------------------------------------
+    // Section separator (identical on every side)
+    // ------------------------------------------------
+
+    public static void main(String[] args) {
+        System.out.println(new AidCalculator().computeAid(30000, 2));
+    }
+
+    // ------------------------------------------------
+    // Section separator (identical on every side)
+    // ------------------------------------------------
+
+    public String describe() {
+        return "Aid calculator";
+    }
+}

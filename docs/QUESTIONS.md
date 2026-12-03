@@ -45,3 +45,7 @@ L'utilisateur choisit le plan B (outil de merge propre) malgré le coût supéri
 3. Réglage « Columns » : délégation au merge natif, sans recréer l'affichage.
 L'utilisateur a laissé l'agent travailler en autonomie, séquentiellement, sans lancer trop d'agents en parallèle.
 
+
+## Process en autonomie (2026-12-03)
+
+Pour limiter le coût sous autonomie complète, la revue par l'agent reviewer est faite **par slice** (et par tâche seulement si elle touche le threading ou un risque élevé), au lieu de chaque tâche. La slice P0 (spike documentaire + tests de preuve) est auto-vérifiée sans reviewer. Un seul agent à la fois.
