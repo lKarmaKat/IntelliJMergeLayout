@@ -1,5 +1,6 @@
 package com.karmakat.mergelayout;
 
+import com.intellij.diff.DiffManagerEx;
 import com.intellij.diff.merge.MergeContext;
 import com.intellij.diff.merge.MergeRequest;
 import com.intellij.diff.merge.MergeTool;
@@ -33,6 +34,7 @@ public final class StackedMergeTool implements MergeTool {
         }
         catch (Throwable t) {
             LOG.warn("Could not create the stacked merge viewer; using the next merge tool", t);
+            context.putUserData(MergeViewerAdapter.KEY, null);
             MergeLayoutNotifier.notifyFallback(context.getProject());
             return nextTool(context, request).createComponent(context, request);
         }
@@ -44,7 +46,8 @@ public final class StackedMergeTool implements MergeTool {
     }
 
     private @NotNull MergeTool nextTool(@NotNull MergeContext context, @NotNull MergeRequest request) {
-        for (MergeTool tool : MergeTool.EP_NAME.getExtensionList()) {
+        // The native TextMergeTool is not an extension: getMergeTools() appends it after the extensions.
+        for (MergeTool tool : DiffManagerEx.getInstance().getMergeTools()) {
             if (tool != this && !(tool instanceof StackedMergeTool) && tool.canShow(context, request)) return tool;
         }
         throw new IllegalStateException("No other merge tool can show " + request);

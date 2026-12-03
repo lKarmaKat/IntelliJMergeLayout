@@ -8,7 +8,6 @@ import com.intellij.diff.merge.MergeTool;
 import com.intellij.diff.merge.TextMergeRequest;
 import com.intellij.notification.Notification;
 import com.intellij.notification.Notifications;
-import com.intellij.openapi.Disposable;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.Disposer;
 import com.intellij.testFramework.fixtures.BasePlatformTestCase;
@@ -46,14 +45,16 @@ public class MergeViewerAdapterTest extends BasePlatformTestCase {
     protected void tearDown() throws Exception {
         try {
             MergeViewerAdapter.setFailureInjectorForTests(null);
-            for (MergeViewerAdapter a : opened) Disposer.dispose((Disposable) a.getViewer());
         }
         finally {
             super.tearDown();
         }
     }
 
-    private @NotNull MergeViewerAdapter openViewer() throws Exception {
+    private MergeContext lastContext;
+
+    /** Opens the merge through {@link StackedMergeTool}; the adapter may be absent after a creation failure. */
+    private @NotNull MergeTool.MergeViewer openThroughTool() throws Exception {
         var file = myFixture.configureByText("AidCalculator.java", "a\nb\nc\n").getVirtualFile();
         List<byte[]> contents = List.of(bytes("a\nL\nc\n"), bytes("a\nb\nc\n"), bytes("a\nR\nc\n"));
         TextMergeRequest request = DiffRequestFactory.getInstance()
@@ -64,15 +65,22 @@ public class MergeViewerAdapterTest extends BasePlatformTestCase {
             @Override public boolean isFocusedInWindow() { return false; }
             @Override public void requestFocusInWindow() { }
         };
+        lastContext = context;
         assertTrue(new StackedMergeTool().canShow(context, request));
         MergeTool.MergeViewer viewer = new StackedMergeTool().createComponent(context, request);
-        MergeViewerAdapter adapter = context.getUserData(MergeViewerAdapter.KEY);
-        assertNotNull("adapter published in the merge context", adapter);
-        assertSame(viewer, adapter.getViewer());
-        opened.add(adapter);
         JPanel host = new JPanel(new BorderLayout());
         host.add(viewer.getComponent());
         viewer.init();
+        Disposer.register(getTestRootDisposable(), viewer);
+        return viewer;
+    }
+
+    private @NotNull MergeViewerAdapter openViewer() throws Exception {
+        MergeTool.MergeViewer viewer = openThroughTool();
+        MergeViewerAdapter adapter = lastContext.getUserData(MergeViewerAdapter.KEY);
+        assertNotNull("adapter published in the merge context", adapter);
+        assertSame(viewer, adapter.getViewer());
+        opened.add(adapter);
         return adapter;
     }
 
@@ -173,13 +181,24 @@ public class MergeViewerAdapterTest extends BasePlatformTestCase {
         }
     }
 
-    public void testFailureOutsideTheLayoutStillAllowsAnError() throws Exception {
-        // An Error (not only RuntimeException) during the layout must also fall back.
+    public void testAssertionErrorDuringLayoutFallsBackToo() throws Exception {
+        // An Error (not only a RuntimeException) during the layout must also fall back.
         MergeViewerAdapter.setFailureInjectorForTests(s -> {
             if (s.equals("after-top")) throw new AssertionError("injected error");
         });
         MergeViewerAdapter a = openViewer();
         assertFalse(a.isStackedLayoutActive());
         assertEquals(1, notifications.size());
+    }
+
+    public void testCreationFailureFallsBackToTheNativeMergeTool() throws Exception {
+        MergeViewerAdapter.setFailureInjectorForTests(s -> {
+            if (s.equals("create")) throw new LinkageError("injected: internal API changed");
+        });
+        MergeTool.MergeViewer viewer = openThroughTool();
+        assertNotNull(viewer.getComponent());
+        assertNull("no adapter published after a creation failure", lastContext.getUserData(MergeViewerAdapter.KEY));
+        assertEquals("one discreet notification", 1, notifications.size());
+        assertTrue("native viewer is used: " + viewer.getClass(), viewer.getClass().getSimpleName().equals("TextMergeViewer"));
     }
 }

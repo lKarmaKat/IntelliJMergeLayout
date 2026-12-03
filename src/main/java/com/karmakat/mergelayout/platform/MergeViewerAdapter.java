@@ -59,7 +59,7 @@ public final class MergeViewerAdapter {
     }
 
     /**
-     * Test seam: called with the stage name ({@code before-move}, {@code after-top}, {@code after-swap})
+     * Test seam: called with the stage name ({@code create}, {@code before-move}, {@code after-top}, {@code after-swap})
      * while the layout is applied, so tests can make any stage fail.
      */
     private static volatile Consumer<String> failureInjectorForTests;
@@ -74,6 +74,7 @@ public final class MergeViewerAdapter {
     public static @NotNull MergeViewerAdapter create(@NotNull MergeContext context,
                                                      @NotNull TextMergeRequest request,
                                                      @NotNull FallbackListener fallbackListener) {
+        checkpoint("create");
         return new MergeViewerAdapter(new StackedTextMergeViewer(context, request, fallbackListener));
     }
 
@@ -104,7 +105,10 @@ public final class MergeViewerAdapter {
         return (JComponent) panel;
     }
 
-    /** Conflicts (not the plain changes) of the merge, resolved ones included, in document order. */
+    /**
+     * Snapshot of the conflicts (not the plain changes) of the merge, resolved ones included. It can be empty
+     * until the first diff computation of the viewer has finished.
+     */
     public @NotNull List<Conflict> conflicts() {
         List<Conflict> result = new ArrayList<>();
         for (TextMergeChange change : viewer.getViewer().getAllChanges()) {
@@ -182,9 +186,9 @@ public final class MergeViewerAdapter {
         }
 
         private void applyStackedLayoutOrFallBack() {
-            StackedThreesideViewer threeside = (StackedThreesideViewer) getViewer();
             LayoutTransaction transaction = null;
             try {
+                StackedThreesideViewer threeside = (StackedThreesideViewer) getViewer();
                 transaction = new LayoutTransaction(threeside);
                 transaction.apply();
                 threeside.getComponent().revalidate();
@@ -194,7 +198,7 @@ public final class MergeViewerAdapter {
                     LOG.debug("Stacked layout applied:\n" + SwingTreeDump.dump(getComponent()));
                 }
             }
-            catch (ProcessCanceledException e) {
+            catch (ProcessCanceledException | VirtualMachineError e) {
                 rollback(transaction);
                 throw e;
             }
@@ -211,7 +215,7 @@ public final class MergeViewerAdapter {
         }
 
         private void rollback(@Nullable LayoutTransaction transaction) {
-            ((StackedThreesideViewer) getViewer()).setStackedActive(false);
+            if (getViewer() instanceof StackedThreesideViewer threeside) threeside.setStackedActive(false);
             stackedActive = false;
             if (transaction != null) {
                 try {
@@ -347,7 +351,12 @@ public final class MergeViewerAdapter {
                 if (root != null) contentPanel.remove(root);
                 slots.sort(Comparator.comparingInt(Slot::index));
                 for (Slot slot : slots) {
-                    slot.parent().add(slot.component(), slot.index());
+                    try {
+                        slot.parent().add(slot.component(), slot.index());
+                    }
+                    catch (RuntimeException e) {
+                        LOG.error("Could not restore " + slot.component().getClass().getName(), e);
+                    }
                 }
             }
             finally {
