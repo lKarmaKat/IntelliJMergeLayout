@@ -310,6 +310,6 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         for (MergeChange c : model.changes()) model.accept(c, Side.LEFT);
         com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(getProject(),
                 () -> viewer.resultEditor().getDocument().insertString(0, "x")); // triggers the status refresh
-        assertEquals("All changes have been processed.", status.getText());
+        assertEquals("All conflicts resolved", status.getText());
     }
 }

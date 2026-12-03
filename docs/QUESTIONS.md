@@ -60,3 +60,7 @@ Pour limiter le coût sous autonomie complète, la revue par l'agent reviewer es
 
 La spec (Q5) prévoyait « colonnes » par défaut. Installer le plugin pour obtenir le layout empilé et devoir encore l'activer dans les réglages serait surprenant : **le défaut est « Stacked »** (réglage Settings | Tools | Merge Layout, « Columns » = merge natif). À revoir avec l'utilisateur en phase 4.
 
+## Décision P2 : échec du calcul des conflits
+
+Si le calcul à trois voies échoue (fichier trop gros, erreur), on ne bascule **pas** sur le merge natif (sa fenêtre est déjà ouverte avec notre viewer) : le Result devient une copie éditable de la base, une notification l'explique, Accept Left / Accept Right restent disponibles, et Apply demande confirmation. Le natif reste le repli pour tout échec à la création ou à l'ouverture. Libellé de fin de résolution repris du natif 252 : « All conflicts resolved ».
+

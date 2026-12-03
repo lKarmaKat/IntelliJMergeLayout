@@ -129,6 +129,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         }
         catch (Throwable t) {
             releaseEditors(); // nothing else owns the editors yet
+            Disposer.dispose(disposable);
             throw t;
         }
     }
