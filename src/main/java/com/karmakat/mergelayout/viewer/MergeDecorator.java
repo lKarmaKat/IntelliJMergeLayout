@@ -81,7 +81,7 @@ final class MergeDecorator implements Disposable {
         clear();
         for (MergeChange change : model.changes()) {
             if (change.provenance() != null) addProvenance(change, change.provenance());
-            // A resolved change keeps its Left/Right marks (dimmed, accept arrows only): one side can be taken and
+            // A resolved change keeps its Left/Right marks (same colour, accept arrows only): one side can be taken and
             // pieces of the other still imported afterwards. The Result mark goes away.
             boolean resolved = change.isResolved();
             if (change.affects(Side.LEFT)) decorateSide(left, Side.LEFT, change, resolved);
@@ -98,7 +98,7 @@ final class MergeDecorator implements Disposable {
 
     private void decorateSide(@NotNull EditorEx editor, @NotNull Side side, @NotNull MergeChange change, boolean resolved) {
         LineRange range = side == Side.LEFT ? change.left() : change.right();
-        draw(editor, range, change.kindOn(side), resolved);
+        draw(editor, range, change.kindOn(side), false); // same colour: the other side must stay as visible as before
         addIcons(editor, side, change, range, !resolved);
         if (resolved && change.isConflict()) addBadge(editor, change, range);
     }

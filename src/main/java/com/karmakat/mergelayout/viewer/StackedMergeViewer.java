@@ -170,6 +170,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
                                       .createEditorHighlighter(project, type != null ? type : PlainTextFileType.INSTANCE));
         editor.getSettings().setLineNumbersShown(true);
         editor.getSettings().setFoldingOutlineShown(false);
+        editor.getSettings().setAutoCodeFoldingEnabled(false); // no code folding: every conflict line must stay visible
         editor.getSettings().setLineMarkerAreaShown(true);
         createdEditors.add(editor);
         return editor;
@@ -305,7 +306,9 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
                     if (undo) manager.undo(fileEditor);
                     else manager.redo(fileEditor);
                 }
-            }.registerCustomShortcutSet(original.getShortcutSet(), target, disposable);
+            }.registerCustomShortcutSet(com.intellij.openapi.keymap.KeymapUtil.getActiveKeymapShortcuts(
+                    undo ? com.intellij.openapi.actionSystem.IdeActions.ACTION_UNDO : com.intellij.openapi.actionSystem.IdeActions.ACTION_REDO),
+                                        target, disposable);
         }
     }
 
