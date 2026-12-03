@@ -398,4 +398,27 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         action.actionPerformed(com.intellij.testFramework.TestActionEvent.createTestEvent(action));
         assertEquals(1, viewer.model().changes().stream().filter(MergeChange::isResolved).count());
     }
+
+    public void testToolbarNavigationVisitsOpenChangesInOrder() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        var actions = lastToolbar.toolbarActions;
+        assertEquals(2, actions.size());
+        var previous = actions.get(0);
+        var next = actions.get(1);
+        var changes = viewer.model().openChanges();
+        for (MergeChange c : changes) {
+            var e = com.intellij.testFramework.TestActionEvent.createTestEvent(next);
+            next.update(e);
+            assertTrue(e.getPresentation().isEnabled());
+            next.actionPerformed(e);
+            assertEquals(c.result().start(), viewer.resultEditor().getCaretModel().getLogicalPosition().line);
+        }
+        var e = com.intellij.testFramework.TestActionEvent.createTestEvent(next);
+        next.update(e);
+        assertFalse("no change after the last one", e.getPresentation().isEnabled());
+        var p = com.intellij.testFramework.TestActionEvent.createTestEvent(previous);
+        previous.update(p);
+        assertTrue(p.getPresentation().isEnabled());
+    }
 }

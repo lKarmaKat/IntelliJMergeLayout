@@ -115,6 +115,8 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             JBSplitter stacked = new JBSplitter(true, 0.5f);
             stacked.setFirstComponent(top);
             stacked.setSecondComponent(sidePanel(titles.get(1), resultEditor));
+            top.setAndLoadSplitterProportionKey("MergeLayout.topSplitter");
+            stacked.setAndLoadSplitterProportionKey("MergeLayout.stackedSplitter");
             root = stacked;
 
             cancelAction = resolveAction(MergeResult.CANCEL);
@@ -190,6 +192,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     public MergeTool.@NotNull ToolbarComponents init() {
         MergeTool.ToolbarComponents components = new MergeTool.ToolbarComponents();
         components.statusPanel = statusLabel;
+        components.toolbarActions = NavigationActions.create(this::model, leftEditor, resultEditor, rightEditor);
         components.closeHandler = () -> confirmExit(true);
         try {
             startInitialDiff();
@@ -312,6 +315,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             MergeDecorator decorator = new MergeDecorator(created, leftEditor, resultEditor, rightEditor);
             Disposer.register(disposable, decorator);
             decorators = decorator;
+            new ScrollSynchronizer(created, leftEditor, rightEditor, disposable);
             model = created;
         }
         catch (Throwable t) {

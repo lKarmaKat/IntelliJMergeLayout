@@ -69,3 +69,8 @@ Si le calcul à trois voies échoue (fichier trop gros, erreur), on ne bascule *
 - Redessin complet à chaque modification du Result (risque perf, mineur) : à mesurer en P9 (fichier de 10 000 lignes). Suivi du changement de thème : P9.
 
 - `ContextMenuPopupHandler` : vérifié par javap sur 252.23892.409, non marqué `@ApiStatus.Internal`.
+
+## P4 — décisions
+- Ratios des séparateurs : `JBSplitter.setAndLoadSplitterProportionKey` (persistance IDE via PropertiesComponent, API publique) au lieu d'un `PersistentStateComponent` dédié ; même effet, moins de code.
+- Navigation sans bouclage : « suivant » est désactivé après le dernier changement, « précédent » avant le premier.
+- Le scroll synchronisé n'est pas testable en headless (pas de fenêtre) : vérification visuelle à faire par l'utilisateur (checklist phase 4). Le mapping de lignes est testé en unitaire.
