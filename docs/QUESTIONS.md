@@ -74,3 +74,4 @@ Si le calcul à trois voies échoue (fichier trop gros, erreur), on ne bascule *
 - Ratios des séparateurs : `JBSplitter.setAndLoadSplitterProportionKey` (persistance IDE via PropertiesComponent, API publique) au lieu d'un `PersistentStateComponent` dédié ; même effet, moins de code.
 - Navigation sans bouclage : « suivant » est désactivé après le dernier changement, « précédent » avant le premier.
 - Le scroll synchronisé n'est pas testable en headless (pas de fenêtre) : vérification visuelle à faire par l'utilisateur (checklist phase 4). Le mapping de lignes est testé en unitaire.
+- P4 revue : saut de navigation sans animation (corrigé). `ScrollSynchronizer` réactive l'animation après son propre scroll : il est seul appelant, risque théorique, laissé tel quel. Mineurs reportés à P9 : mapper figé si le modèle est recréé, `conflictsOnly` testé en P5.

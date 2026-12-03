@@ -37,7 +37,14 @@ final class NavigationActions {
     private static void center(@NotNull EditorEx editor, @NotNull LineRange range) {
         int lines = Math.max(1, editor.getDocument().getLineCount());
         editor.getCaretModel().moveToLogicalPosition(new LogicalPosition(Math.min(range.start(), lines - 1), 0));
-        editor.getScrollingModel().scrollToCaret(ScrollType.CENTER);
+        var scrolling = editor.getScrollingModel();
+        scrolling.disableAnimation(); // an animated jump would fight the Left/Right scroll synchroniser
+        try {
+            scrolling.scrollToCaret(ScrollType.CENTER);
+        }
+        finally {
+            scrolling.enableAnimation();
+        }
     }
 
     private static final class Step extends AnAction implements DumbAware {
