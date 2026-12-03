@@ -260,7 +260,10 @@ final class ConflictBar extends JPanel implements Disposable {
             }
             else shownName = name;
             // the hover shows the method name only: the number and the line are already on the pastille
-            if (name != null) setToolTipText(name);
+            if (name != null) {
+                // quick tooltip: the default delay of the IDE for a plain tooltip feels very long on a small target
+                new com.intellij.ide.HelpTooltip().setTitle(name).setInitialDelay(150).setHideDelay(0).installOn(this);
+            }
             setContentAreaFilled(false);
             setBorderPainted(false);
             setFocusPainted(false);
@@ -350,7 +353,7 @@ final class ConflictBar extends JPanel implements Disposable {
                 g2.fillRoundRect(x, py, pw, ph, ph, ph);
                 // the "lines" icon: three short strokes
                 g2.setColor(sel ? com.intellij.ui.JBColor.WHITE : fg);
-                g2.setStroke(new java.awt.BasicStroke(JBUI.scale(1.3f), java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+                g2.setStroke(new java.awt.BasicStroke(com.intellij.ui.scale.JBUIScale.scale(1.3f), java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
                 int ix = x + JBUI.scale(5);
                 int iy = h / 2 - JBUI.scale(3);
                 g2.drawLine(ix, iy, ix + JBUI.scale(10), iy);
