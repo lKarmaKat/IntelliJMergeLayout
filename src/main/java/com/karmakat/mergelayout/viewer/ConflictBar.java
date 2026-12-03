@@ -9,6 +9,7 @@ import com.intellij.ui.components.JBScrollPane;
 import com.intellij.util.ui.JBUI;
 import com.karmakat.mergelayout.MergeLayoutBundle;
 import com.karmakat.mergelayout.model.MergeChange;
+import com.karmakat.mergelayout.model.LineRange;
 import com.karmakat.mergelayout.model.MergeModel;
 import com.karmakat.mergelayout.model.Side;
 import org.jetbrains.annotations.NotNull;
@@ -34,8 +35,6 @@ final class ConflictBar extends JPanel implements Disposable {
     private final EditorEx right;
     private final @Nullable Project project;
     private final JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-    private final JButton acceptLeft = new FlatButton(MergeLayoutBundle.message("action.accept.left"));
-    private final JButton acceptRight = new FlatButton(MergeLayoutBundle.message("action.accept.right"));
     private final JButton reset = new FlatButton(MergeLayoutBundle.message("action.reset"));
     private final Runnable removeListener;
     private @Nullable MergeChange selected;
@@ -54,14 +53,12 @@ final class ConflictBar extends JPanel implements Disposable {
         scroll.setBorder(JBUI.Borders.empty());
         add(scroll, BorderLayout.CENTER);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 4, 2));
-        for (JButton b : List.of(acceptLeft, acceptRight, reset)) {
+        for (JButton b : List.of(reset)) {
             b.getAccessibleContext().setAccessibleName(b.getText());
             buttons.add(b);
         }
         add(buttons, BorderLayout.EAST);
         setBorder(JBUI.Borders.empty(0, 4));
-        acceptLeft.addActionListener(e -> accept(Side.LEFT));
-        acceptRight.addActionListener(e -> accept(Side.RIGHT));
         reset.addActionListener(e -> {
             MergeChange target = resetTarget();
             if (target != null) model.reset(target);
@@ -70,7 +67,21 @@ final class ConflictBar extends JPanel implements Disposable {
         result.getCaretModel().addCaretListener(new CaretListener() {
             @Override
             public void caretPositionChanged(@NotNull CaretEvent event) {
+                followCaret(model.changeAtResultLine(event.getNewPosition().line));
                 reset.setEnabled(resetTarget() != null);
+            }
+        }, this);
+        // The selected pastille follows the caret and the clicks in Left and Right too: no need to click it first.
+        left.getCaretModel().addCaretListener(new CaretListener() {
+            @Override
+            public void caretPositionChanged(@NotNull CaretEvent event) {
+                followCaret(conflictAt(event.getNewPosition().line, Side.LEFT));
+            }
+        }, this);
+        right.getCaretModel().addCaretListener(new CaretListener() {
+            @Override
+            public void caretPositionChanged(@NotNull CaretEvent event) {
+                followCaret(conflictAt(event.getNewPosition().line, Side.RIGHT));
             }
         }, this);
         rebuild();
@@ -130,27 +141,53 @@ final class ConflictBar extends JPanel implements Disposable {
         }
     }
 
-    private void accept(@NotNull Side side) {
-        MergeChange target = selected;
-        if (target == null || target.isResolved()) return;
-        model.accept(target, side);
-        List<MergeChange> open = model.openConflicts();
-        MergeChange next = null;
-        for (MergeChange c : open) {
-            if (c.index() > target.index()) { next = c; break; }
+    private @Nullable MergeChange conflictAt(int line, @NotNull Side side) {
+        for (MergeChange c : model.changes()) {
+            if (!c.isConflict()) continue;
+            LineRange r = side == Side.LEFT ? c.left() : c.right();
+            if (line >= r.start() && line < Math.max(r.end(), r.start() + 1)) return c;
         }
-        if (next == null && !open.isEmpty()) next = open.get(0);
-        select(next, next != null);
+        return null;
+    }
+
+    private void followCaret(@Nullable MergeChange change) {
+        if (change == null || !change.isConflict() || change == selected) return;
+        if (!showResolved && change.isResolved()) return; // no pastille for it
+        selected = change;
+        rebuild();
+    }
+
+    private boolean showResolved;
+
+    /** Whether resolved conflicts stay in the bar (dimmed, with a green dot) so that they can be selected and reset. */
+    void setShowResolved(boolean value) {
+        if (showResolved == value) return;
+        showResolved = value;
+        signature = "";
+        rebuild();
+    }
+
+    /** The first pastille after {@code old} (by position), else the first one: where the selection goes when its pastille leaves. */
+    private static @Nullable MergeChange nextAfter(@Nullable MergeChange old, @NotNull List<MergeChange> shown) {
+        if (shown.isEmpty()) return null;
+        if (old != null) {
+            for (MergeChange c : shown) if (c.index() > old.index() && !c.isResolved()) return c;
+        }
+        for (MergeChange c : shown) if (!c.isResolved()) return c;
+        return shown.get(0);
     }
 
     private @Nullable MergeChange resetTarget() {
-        MergeChange atCaret = model.changeAtResultLine(result.getCaretModel().getLogicalPosition().line);
-        return atCaret != null ? atCaret : selected;
+        if (selected != null) return selected;
+        return model.changeAtResultLine(result.getCaretModel().getLogicalPosition().line);
     }
 
     private void rebuild() {
-        List<MergeChange> open = model.openConflicts();
-        if (selected == null || selected.isResolved()) selected = open.isEmpty() ? null : open.get(0);
+        List<MergeChange> open = new java.util.ArrayList<>();
+        for (MergeChange c : model.changes()) {
+            if (c.isConflict() && (showResolved || !c.isResolved())) open.add(c);
+        }
+        if (selected == null || !open.contains(selected)) selected = nextAfter(selected, open);
         // Rebuild the chips only when what they show changed: typing in the Result must not recreate buttons (focus, cost).
         StringBuilder sig = new StringBuilder();
         List<String> texts = new java.util.ArrayList<>();
@@ -172,9 +209,6 @@ final class ConflictBar extends JPanel implements Disposable {
             chips.revalidate();
             chips.repaint();
         }
-        boolean any = selected != null;
-        acceptLeft.setEnabled(any);
-        acceptRight.setEnabled(any);
         reset.setEnabled(resetTarget() != null);
     }
 
@@ -192,6 +226,7 @@ final class ConflictBar extends JPanel implements Disposable {
         private final int number;
         private final @Nullable String shownName;
         private final String line;
+        private final boolean done;
 
         Chip(String description, MergeChange c, boolean selected) {
             super(description, selected);
@@ -199,6 +234,7 @@ final class ConflictBar extends JPanel implements Disposable {
             var style = settings.getChipStyle();
             String name = symbolOf(c);
             number = c.conflictNumber();
+            done = c.isResolved();
             line = Integer.toString(c.result().start() + 1);
             if (name == null || style == com.karmakat.mergelayout.settings.MergeLayoutSettings.ChipStyle.NUMBER_ONLY) shownName = null;
             else if (style == com.karmakat.mergelayout.settings.MergeLayoutSettings.ChipStyle.TRUNCATED_NAME && name.length() > settings.getChipNameLength()) {
@@ -244,6 +280,7 @@ final class ConflictBar extends JPanel implements Disposable {
                 g2.setRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING, java.awt.RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                 int h = getHeight();
                 int arc = h - 1;
+                if (done && !isSelected()) g2.setComposite(java.awt.AlphaComposite.SrcOver.derive(0.6f)); // resolved: dimmed
                 java.awt.Color accent = com.intellij.util.ui.JBUI.CurrentTheme.Focus.focusColor();
                 java.awt.Color fg = com.intellij.util.ui.UIUtil.getLabelForeground();
                 boolean sel = isSelected();
@@ -263,6 +300,20 @@ final class ConflictBar extends JPanel implements Disposable {
                 String n = Integer.toString(number);
                 g2.setColor(sel ? com.intellij.ui.JBColor.WHITE : fg);
                 g2.drawString(n, x + (b - bfm.stringWidth(n)) / 2, (h - bfm.getHeight()) / 2 + bfm.getAscent());
+                if (done) {
+                    // small green dot on the corner of the number (the only green in the plugin: "resolved")
+                    java.awt.Composite dimmed = g2.getComposite();
+                    g2.setComposite(java.awt.AlphaComposite.SrcOver);
+                    int d = JBUI.scale(8);
+                    int dx = x + b - d + JBUI.scale(3);
+                    int dy = (h - b) / 2 + b - d + JBUI.scale(3);
+                    java.awt.Color ring = getParent() != null ? getParent().getBackground() : com.intellij.util.ui.UIUtil.getPanelBackground();
+                    g2.setColor(ring);
+                    g2.fillOval(dx - 1, dy - 1, d + 2, d + 2);
+                    g2.setColor(new com.intellij.ui.JBColor(0x369650, 0x5FB865));
+                    g2.fillOval(dx, dy, d, d);
+                    g2.setComposite(dimmed);
+                }
                 x += b + JBUI.scale(6);
 
                 g2.setFont(getFont());
@@ -342,15 +393,12 @@ final class ConflictBar extends JPanel implements Disposable {
         }
     }
 
+    @NotNull JButton resetForTests() {
+        return reset;
+    }
+
     @NotNull JComponent chipsForTests() {
         return chips;
     }
 
-    @NotNull JButton acceptLeftForTests() {
-        return acceptLeft;
-    }
-
-    @NotNull JButton acceptRightForTests() {
-        return acceptRight;
-    }
 }

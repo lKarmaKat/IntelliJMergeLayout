@@ -409,7 +409,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
         var actions = lastToolbar.toolbarActions;
-        assertEquals("previous, next, targeted toggle, apply, auto, gear, show-all toggle, pastille style", 8, actions.size());
+        assertEquals("previous, next, targeted toggle, apply, auto, gear, show-all toggle, show-resolved toggle, pastille style", 9, actions.size());
         var previous = actions.get(0);
         var next = actions.get(1);
         var changes = viewer.model().openChanges();
@@ -438,18 +438,43 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         assertSame(conflicts.get(0), bar.selected());
         assertTrue(((javax.swing.JToggleButton) bar.chipsForTests().getComponent(0)).getText().startsWith("1 "));
 
-        bar.acceptLeftForTests().doClick();
+        viewer.model().accept(conflicts.get(0), Side.LEFT);
         assertTrue(conflicts.get(0).isResolved());
-        assertEquals(2, bar.chipsForTests().getComponentCount());
+        assertEquals("resolved conflicts leave the bar by default", 2, bar.chipsForTests().getComponentCount());
         assertSame("selection moves to the next open conflict", conflicts.get(1), bar.selected());
         assertEquals("numbers stay stable", 2, conflicts.get(1).conflictNumber());
         assertTrue(((javax.swing.JToggleButton) bar.chipsForTests().getComponent(0)).getText().startsWith("2 "));
-        assertEquals(conflicts.get(1).result().start(), viewer.resultEditor().getCaretModel().getLogicalPosition().line);
 
-        bar.acceptRightForTests().doClick();
-        bar.acceptRightForTests().doClick();
+        viewer.model().accept(conflicts.get(1), Side.RIGHT);
+        viewer.model().accept(conflicts.get(2), Side.RIGHT);
         assertEquals(0, bar.chipsForTests().getComponentCount());
-        assertFalse(bar.acceptLeftForTests().isEnabled());
+    }
+
+    public void testShowResolvedKeepsThePastilleSelectableAndResetWorks() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        ConflictBar bar = viewer.conflictBarForTests();
+        var conflicts = viewer.model().openConflicts();
+        bar.setShowResolved(true);
+        viewer.model().accept(conflicts.get(0), Side.LEFT);
+        assertEquals("the resolved one stays", 3, bar.chipsForTests().getComponentCount());
+        bar.select(conflicts.get(0), false);
+        assertSame(conflicts.get(0), bar.selected());
+        bar.resetForTests().doClick();
+        assertFalse("reset re-opens a resolved conflict", conflicts.get(0).isResolved());
+    }
+
+    public void testSelectedPastilleFollowsTheCaretInAnyEditor() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        ConflictBar bar = viewer.conflictBarForTests();
+        var conflicts = viewer.model().openConflicts();
+        viewer.leftEditor().getCaretModel().moveToLogicalPosition(new com.intellij.openapi.editor.LogicalPosition(conflicts.get(2).left().start(), 0));
+        assertSame(conflicts.get(2), bar.selected());
+        viewer.rightEditor().getCaretModel().moveToLogicalPosition(new com.intellij.openapi.editor.LogicalPosition(conflicts.get(1).right().start(), 0));
+        assertSame(conflicts.get(1), bar.selected());
+        viewer.resultEditor().getCaretModel().moveToLogicalPosition(new com.intellij.openapi.editor.LogicalPosition(conflicts.get(0).result().start(), 0));
+        assertSame(conflicts.get(0), bar.selected());
     }
 
     public void testChipTextUsesTheEnclosingSymbolOrFallsBackToLines() throws Exception {

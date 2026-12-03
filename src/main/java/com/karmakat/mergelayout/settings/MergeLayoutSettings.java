@@ -38,6 +38,8 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
     public static final class State {
         public ChipStyle chipStyle = ChipStyle.TRUNCATED_NAME;
         public int chipNameLength = 15;
+        /** Keep resolved conflicts in the bar (dimmed, with a green dot). */
+        public boolean showResolved = false;
         public Layout layout = Layout.STACKED;
         public TopMode topMode = TopMode.FULL_FILE;
         /** Targeted mode: keep every change visible (fold only unchanged code) instead of only the selected conflict. */
@@ -72,6 +74,14 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
 
     public void setChipNameLength(int length) {
         state.chipNameLength = Math.max(4, length);
+    }
+
+    public boolean isShowResolved() {
+        return state.showResolved;
+    }
+
+    public void setShowResolved(boolean value) {
+        state.showResolved = value;
     }
 
     public boolean isShowAllChanges() {

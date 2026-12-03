@@ -212,6 +212,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         navigation.add(BatchActions.resolveAutomatically(this::model));
         navigation.add(BatchActions.layoutMenu());
         navigation.add(new ShowAllToggle());
+        navigation.add(new ShowResolvedToggle());
         navigation.add(BatchActions.chipStyleMenu(() -> { if (conflictBar != null) conflictBar.restyle(); }));
         components.toolbarActions = navigation;
         components.closeHandler = () -> confirmExit(true);
@@ -381,6 +382,30 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         }
     }
 
+    /** Toolbar toggle: keep resolved conflicts in the bar (dimmed, with a green dot) so they can be selected and reset. */
+    private final class ShowResolvedToggle extends com.intellij.openapi.actionSystem.ToggleAction implements com.intellij.openapi.project.DumbAware {
+        ShowResolvedToggle() {
+            super(MergeLayoutBundle.message("action.showresolved"), MergeLayoutBundle.message("action.showresolved.description"),
+                  com.intellij.icons.AllIcons.Actions.Show);
+        }
+
+        @Override
+        public @NotNull com.intellij.openapi.actionSystem.ActionUpdateThread getActionUpdateThread() {
+            return com.intellij.openapi.actionSystem.ActionUpdateThread.EDT;
+        }
+
+        @Override
+        public boolean isSelected(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e) {
+            return MergeLayoutSettings.getInstance().isShowResolved();
+        }
+
+        @Override
+        public void setSelected(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e, boolean state) {
+            MergeLayoutSettings.getInstance().setShowResolved(state);
+            if (conflictBar != null) conflictBar.setShowResolved(state);
+        }
+    }
+
     @TestOnly
     @NotNull String statusTextForTests() {
         return statusLabel.getText();
@@ -470,6 +495,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             ScrollSynchronizer synchronizer = new ScrollSynchronizer(created, leftEditor, rightEditor, disposable);
             ConflictBar bar = new ConflictBar(created, project, leftEditor, resultEditor, rightEditor);
             conflictBar = bar;
+            bar.setShowResolved(MergeLayoutSettings.getInstance().isShowResolved());
             Disposer.register(disposable, bar);
             TargetedView view = new TargetedView(leftEditor, resultEditor, rightEditor, synchronizer);
             Disposer.register(disposable, view);
