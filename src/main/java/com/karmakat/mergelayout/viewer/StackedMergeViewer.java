@@ -82,6 +82,8 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
 
     private @Nullable MergeModel model;
     private @Nullable MergeDecorator decorators;
+    private JPanel resultPanel;
+    private @Nullable ConflictBar conflictBar;
     private boolean disposed;
     private boolean diffStarted;
     private boolean diffFailed;
@@ -114,7 +116,9 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             top.setSecondComponent(sidePanel(titles.get(2), rightEditor));
             JBSplitter stacked = new JBSplitter(true, 0.5f);
             stacked.setFirstComponent(top);
-            stacked.setSecondComponent(sidePanel(titles.get(1), resultEditor));
+            resultPanel = new JPanel(new BorderLayout());
+            resultPanel.add(sidePanel(titles.get(1), resultEditor), BorderLayout.CENTER);
+            stacked.setSecondComponent(resultPanel);
             top.setAndLoadSplitterProportionKey("MergeLayout.topSplitter");
             stacked.setAndLoadSplitterProportionKey("MergeLayout.stackedSplitter");
             root = stacked;
@@ -253,6 +257,11 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     }
 
     @TestOnly
+    @Nullable ConflictBar conflictBarForTests() {
+        return conflictBar;
+    }
+
+    @TestOnly
     int highlighterCountForTests() {
         return decorators == null ? 0 : decorators.highlighterCount();
     }
@@ -316,6 +325,10 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             Disposer.register(disposable, decorator);
             decorators = decorator;
             new ScrollSynchronizer(created, leftEditor, rightEditor, disposable);
+            ConflictBar bar = new ConflictBar(created, project, leftEditor, resultEditor, rightEditor);
+            conflictBar = bar;
+            resultPanel.add(bar, BorderLayout.NORTH);
+            resultPanel.revalidate();
             model = created;
         }
         catch (Throwable t) {

@@ -72,6 +72,11 @@ final class MergeDecorator implements Disposable {
             if (change.affects(Side.LEFT)) decorateSide(left, Side.LEFT, change);
             if (change.affects(Side.RIGHT)) decorateSide(right, Side.RIGHT, change);
             draw(result, change.result(), change.resultKind());
+            if (change.isConflict()) {
+                addBadge(left, change, change.left());
+                addBadge(right, change, change.right());
+                addBadge(result, change, change.result());
+            }
         }
     }
 
@@ -124,6 +129,15 @@ final class MergeDecorator implements Disposable {
         addIcon(editor, offset, new IconRenderer(AllIcons.Diff.Remove, MergeLayoutBundle.message("tooltip.ignore"), () -> model.ignore(change)));
     }
 
+    /** Neutral numbered badge (conflicts only, FR-5): the number stays the same when another conflict is resolved. */
+    private void addBadge(@NotNull EditorEx editor, @NotNull MergeChange change, @NotNull LineRange range) {
+        Document document = editor.getDocument();
+        int lineCount = Math.max(1, document.getLineCount());
+        int line = Math.min(range.start(), lineCount - 1);
+        int offset = document.getTextLength() == 0 ? 0 : document.getLineStartOffset(line);
+        addIcon(editor, offset, new BadgeRenderer(change.conflictNumber(), MergeLayoutBundle.message("tooltip.conflict", change.conflictNumber())));
+    }
+
     private void addIcon(@NotNull EditorEx editor, int offset, @NotNull GutterIconRenderer renderer) {
         RangeHighlighter h = editor.getMarkupModel().addRangeHighlighter(offset, offset, LAYER, null, HighlighterTargetArea.EXACT_RANGE);
         h.setGutterIconRenderer(renderer);
@@ -147,6 +161,23 @@ final class MergeDecorator implements Disposable {
     public void dispose() {
         disposed = true;
         clear();
+    }
+
+    /** The numbered round badge; colours come from the UI theme (no hard-coded colour). */
+    private static final class BadgeRenderer extends GutterIconRenderer {
+        private final Icon icon;
+        private final String tooltip;
+
+        BadgeRenderer(int number, @NotNull String tooltip) {
+            this.icon = new BadgeIcon(number);
+            this.tooltip = tooltip;
+        }
+
+        @Override public @NotNull Icon getIcon() { return icon; }
+        @Override public @Nullable String getTooltipText() { return tooltip; }
+        @Override public @NotNull Alignment getAlignment() { return Alignment.LEFT; }
+        @Override public boolean equals(Object o) { return this == o; }
+        @Override public int hashCode() { return System.identityHashCode(this); }
     }
 
     /** A gutter icon whose click runs {@code action}. */

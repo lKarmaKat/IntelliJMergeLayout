@@ -41,4 +41,10 @@ public class LineMapperNavigationTest extends TestCase {
         m.ignore(first);
         assertNull(ChangeNavigation.previous(m, second.result().start(), false));
     }
+
+    public void testDisplayLinesIsOneBasedAndInclusive() {
+        assertEquals("1–3", new LineRange(0, 3).displayLines());
+        assertEquals("5", new LineRange(4, 5).displayLines());
+        assertEquals("5", new LineRange(4, 4).displayLines());
+    }
 }

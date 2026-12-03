@@ -319,16 +319,16 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
         MergeModel model = viewer.model();
-        // per open change: 1 zone in Result + (1 zone + 2 icons) per affected side; 3 conflicts, 1 left-only, 1 right-only
-        assertEquals(3 * 7 + 4 + 4, viewer.highlighterCountForTests());
+        // per open change: 1 zone in Result + (1 zone + 2 icons) per affected side + 3 badges per conflict; 3 conflicts, 1 left-only, 1 right-only
+        assertEquals(3 * 10 + 4 + 4, viewer.highlighterCountForTests());
 
         MergeChange conflict = model.changes().stream().filter(c -> c.type() == ChangeType.CONFLICT).findFirst().orElseThrow();
         model.accept(conflict, Side.LEFT);
-        assertEquals(29 - 7, viewer.highlighterCountForTests());
+        assertEquals(38 - 10, viewer.highlighterCountForTests());
         model.reset(conflict);
-        assertEquals(29, viewer.highlighterCountForTests());
+        assertEquals(38, viewer.highlighterCountForTests());
         model.ignore(conflict);
-        assertEquals(29 - 7, viewer.highlighterCountForTests());
+        assertEquals(38 - 10, viewer.highlighterCountForTests());
     }
 
     public void testContextMenuActionsActOnTheChangeUnderTheCaret() throws Exception {
@@ -381,7 +381,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         var doc = viewer.resultEditor().getDocument();
         com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(getProject(), () -> doc.insertString(0, "// a" + BSn() + "// b" + BSn()));
         assertEquals(before + 2, first.result().start());
-        assertEquals(29, viewer.highlighterCountForTests());
+        assertEquals(38, viewer.highlighterCountForTests());
         var zone = java.util.Arrays.stream(viewer.resultEditor().getMarkupModel().getAllHighlighters())
                 .filter(h -> h.getTargetArea() == com.intellij.openapi.editor.markup.HighlighterTargetArea.LINES_IN_RANGE && h.getStartOffset() != h.getEndOffset())
                 .map(h -> doc.getLineNumber(h.getStartOffset())).toList();
@@ -420,5 +420,29 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         var p = com.intellij.testFramework.TestActionEvent.createTestEvent(previous);
         previous.update(p);
         assertTrue(p.getPresentation().isEnabled());
+    }
+
+    public void testConflictBarHasOneChipPerOpenConflictAndAdvancesAfterAccept() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        ConflictBar bar = viewer.conflictBarForTests();
+        assertNotNull(bar);
+        assertEquals(3, bar.chipsForTests().getComponentCount());
+        var conflicts = viewer.model().openConflicts();
+        assertSame(conflicts.get(0), bar.selected());
+        assertTrue(((javax.swing.JToggleButton) bar.chipsForTests().getComponent(0)).getText().startsWith("1 "));
+
+        bar.acceptLeftForTests().doClick();
+        assertTrue(conflicts.get(0).isResolved());
+        assertEquals(2, bar.chipsForTests().getComponentCount());
+        assertSame("selection moves to the next open conflict", conflicts.get(1), bar.selected());
+        assertEquals("numbers stay stable", 2, conflicts.get(1).conflictNumber());
+        assertTrue(((javax.swing.JToggleButton) bar.chipsForTests().getComponent(0)).getText().startsWith("2 "));
+        assertEquals(conflicts.get(1).result().start(), viewer.resultEditor().getCaretModel().getLogicalPosition().line);
+
+        bar.acceptRightForTests().doClick();
+        bar.acceptRightForTests().doClick();
+        assertEquals(0, bar.chipsForTests().getComponentCount());
+        assertFalse(bar.acceptLeftForTests().isEnabled());
     }
 }
