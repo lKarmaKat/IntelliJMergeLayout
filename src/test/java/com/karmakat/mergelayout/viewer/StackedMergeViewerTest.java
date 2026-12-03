@@ -504,6 +504,8 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
 
         viewer.model().accept(second, Side.LEFT);
         assertTrue("band stays on the conflict and is greyed once resolved", targeted.shown().isResolved());
+        assertTrue(targeted.isBandResolvedForTests());
+        assertTrue(((javax.swing.JLabel) targeted.band().getComponent(0)).getText().contains("resolved"));
 
         targeted.setEnabled(false);
         assertEquals(0, viewer.leftEditor().getFoldingModel().getAllFoldRegions().length);
@@ -516,5 +518,32 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
         assertTrue(viewer.targetedViewForTests().isEnabled());
+    }
+
+    public void testNavigatingToANonConflictChangeKeepsTheBandOnAConflict() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        TargetedView targeted = viewer.targetedViewForTests();
+        targeted.setEnabled(true);
+        MergeChange shown = targeted.shown();
+        assertNotNull(shown);
+        assertTrue(shown.isConflict());
+        var plain = viewer.model().openChanges().stream().filter(c -> !c.isConflict()).findFirst().orElseThrow();
+        var next = lastToolbar.toolbarActions.get(1);
+        viewer.resultEditor().getCaretModel().moveToLogicalPosition(new com.intellij.openapi.editor.LogicalPosition(Math.max(0, plain.result().start() - 1), 0));
+        next.actionPerformed(com.intellij.testFramework.TestActionEvent.createTestEvent(next));
+        assertSame("a blue/green change never takes the red band", shown, targeted.shown());
+    }
+
+    public void testTheToggleWritesTheSetting() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        var toggle = (com.intellij.openapi.actionSystem.ToggleAction) lastToolbar.toolbarActions.get(2);
+        var e = com.intellij.testFramework.TestActionEvent.createTestEvent(toggle);
+        toggle.setSelected(e, true);
+        assertEquals(MergeLayoutSettings.TopMode.TARGETED, MergeLayoutSettings.getInstance().getTopMode());
+        assertTrue(viewer.targetedViewForTests().isEnabled());
+        toggle.setSelected(e, false);
+        assertEquals(MergeLayoutSettings.TopMode.FULL_FILE, MergeLayoutSettings.getInstance().getTopMode());
     }
 }

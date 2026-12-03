@@ -202,7 +202,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         var navigation = new java.util.ArrayList<>(NavigationActions.create(this::model, leftEditor, resultEditor, rightEditor, c -> {
             ConflictBar bar = conflictBar;
             if (bar != null && c.isConflict()) bar.select(c, false);
-            showTargeted(c);
+            if (c.isConflict()) showTargeted(c); // the band is only ever about a conflict (red = conflict)
         }));
         navigation.add(new TargetedToggle());
         components.toolbarActions = navigation;
@@ -268,7 +268,12 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     private void showTargeted(@NotNull MergeChange change) {
         TargetedView view = targeted;
         ConflictBar bar = conflictBar;
-        if (view != null && bar != null) view.show(change, bar.chipText(change));
+        if (view != null && bar != null && change.isConflict()) view.show(change, bandText(bar, change));
+    }
+
+    private static @NotNull String bandText(@NotNull ConflictBar bar, @NotNull MergeChange change) {
+        String text = bar.chipText(change);
+        return change.isResolved() ? MergeLayoutBundle.message("band.resolved", text) : text;
     }
 
     /** Toolbar toggle: Left/Right show only the selected conflict (FR-7). The choice is remembered. */
@@ -378,7 +383,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             bar.setOnReveal(this::showTargeted);
             Runnable removeTargetedListener = created.addChangeListener(() -> {
                 MergeChange shown = view.shown();
-                if (shown != null) view.update(bar.chipText(shown));
+                if (shown != null) view.update(bandText(bar, shown));
             });
             Disposer.register(disposable, removeTargetedListener::run);
             JPanel header = new JPanel();
@@ -388,7 +393,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             resultPanel.add(header, BorderLayout.NORTH);
             resultPanel.revalidate();
             MergeChange first = bar.selected();
-            if (first != null) view.show(first, bar.chipText(first));
+            if (first != null) view.show(first, bandText(bar, first));
             if (MergeLayoutSettings.getInstance().getTopMode() == MergeLayoutSettings.TopMode.TARGETED) view.setEnabled(true);
             model = created;
         }

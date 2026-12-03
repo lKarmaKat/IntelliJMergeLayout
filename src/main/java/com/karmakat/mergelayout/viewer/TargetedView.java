@@ -5,7 +5,6 @@ import com.intellij.openapi.editor.FoldRegion;
 import com.intellij.openapi.editor.LogicalPosition;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.diff.util.TextDiffType;
-import com.intellij.ui.JBColor;
 import com.intellij.util.ui.JBUI;
 import com.karmakat.mergelayout.MergeLayoutBundle;
 import com.karmakat.mergelayout.model.ContextWindow;
@@ -58,7 +57,6 @@ final class TargetedView implements Disposable {
         if (enabled == value) return;
         enabled = value;
         synchronizer.setActive(!value);
-        band.setVisible(value);
         refresh();
     }
 
@@ -77,6 +75,10 @@ final class TargetedView implements Disposable {
         band.repaint();
     }
 
+    boolean isBandResolvedForTests() {
+        return band.resolved;
+    }
+
     @Nullable MergeChange shown() {
         return shown;
     }
@@ -85,6 +87,7 @@ final class TargetedView implements Disposable {
         clearFolds();
         band.label.setText(bandText);
         band.resolved = shown != null && shown.isResolved();
+        band.setVisible(enabled && shown != null); // never an empty band
         band.repaint();
         if (!enabled || shown == null) return;
         fold(left, shown.left());
@@ -111,7 +114,9 @@ final class TargetedView implements Disposable {
 
     private void addFold(@NotNull EditorEx editor, int start, int end) {
         if (end <= start) return;
-        FoldRegion region = editor.getFoldingModel().addFoldRegion(start, end, "");
+        // "never expands": a caret move, Find or Ctrl+End must not reveal the rest of the file while the mode is on
+        var model = (com.intellij.openapi.editor.ex.FoldingModelEx) editor.getFoldingModel();
+        FoldRegion region = model.createFoldRegion(start, end, "", null, true);
         if (region == null) return;
         region.setExpanded(false);
         folds.add(region);
@@ -172,7 +177,7 @@ final class TargetedView implements Disposable {
         @Override
         public Color getBackground() {
             if (result == null) return super.getBackground(); // during construction
-            return resolved ? JBColor.GRAY : TextDiffType.CONFLICT.getColor(result);
+            return resolved ? TextDiffType.CONFLICT.getIgnoredColor(result) : TextDiffType.CONFLICT.getColor(result);
         }
     }
 }
