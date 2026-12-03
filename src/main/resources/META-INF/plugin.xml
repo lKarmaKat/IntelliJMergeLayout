@@ -11,4 +11,9 @@
 
     <depends>com.intellij.modules.platform</depends>
     <depends>Git4Idea</depends>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <diff.merge.MergeTool implementation="com.karmakat.mergelayout.StackedMergeTool" order="first"/>
+        <notificationGroup id="Merge Layout" displayType="BALLOON" key="notification.group.name"/>
+    </extensions>
 </idea-plugin>

@@ -21,3 +21,23 @@ Sources lues : dépôt `JetBrains/intellij-community`, tag `idea/252.23892.409` 
 1. Hook : `MergeTool` en premier, qui délègue au viewer natif (sous-classe interne dans l'adaptateur) puis réarrange dans `init()`.
 2. Réarrangement : retrouver les trois `DiffContentPanel` (ancêtre direct sous le splitter de chaque éditeur), les déplacer dans un `JBSplitter` vertical (haut = `JBSplitter` Left | Right, bas = Result), puis remplacer le splitter dans `ThreesideContentPanel`. Annulation complète (parents et index d'origine mémorisés) en cas d'exception.
 3. Le plugin reste sans dépendance sur d'autres plugins que Git4Idea.
+
+## Résultats (S1-2 à S1-7)
+
+Implémenté : `StackedMergeTool` (public API, `order="first"`), `platform/MergeViewerAdapter` (seule classe touchant aux internes : `TextMergeViewer`, `MergeThreesideViewer`), `ui/MergeLayoutNotifier` (notification de repli), `platform/SwingTreeDump` (diagnostic).
+
+Vérifié par tests plateforme headless (`MergeViewerAdapterTest`, 3 tests verts) :
+- `StackedMergeTool` est proposé avant le `TextMergeTool` natif (un `JupyterMergeTool` d'IDEA passe aussi avant ; il ne concerne que les notebooks).
+- Hiérarchie obtenue : `ThreesideContentPanel` → `JBSplitter` (vertical) → [`JBSplitter` (horizontal) → Left, Right] et Result. Chaque côté garde son `DiffContentPanel` (titre, éditeur, gouttière). Le dump complet est écrit dans `build/spike-S1-hierarchy.txt` par le test.
+- Repli : exception injectée après déplacement des composants → splitter natif restauré, un seul `ThreeDiffSplitter` contenant les trois côtés, aucun `JBSplitter` résiduel, `isStackedLayoutActive() == false`.
+
+### Verdict S1-7 : ribbons et scroll
+
+- **Ribbons : neutralisés d'office.** Ils sont peints par les `Divider` du `ThreeDiffSplitter` natif ; une fois ce splitter retiré du `ThreesideContentPanel`, plus rien ne les dessine, sans toucher aux painters.
+- **Scroll synchronisé : neutralisé proprement** pour ce viewer seulement, par redéfinition de `getSyncScrollable(Side)` dans la sous-classe du viewer (actif seulement quand le layout empilé est en place ; le réglage global de l'utilisateur n'est pas modifié).
+- **Reste à faire en S2 :** synchronisation Left↔Right (écouteur de zone visible), et comportement de la navigation « conflit suivant » (`makeVisible` repose sur le support de scroll synchronisé, à vérifier visuellement).
+- **Non vérifié par un agent :** le rendu réel (tailles, hauteurs de titres, redimensionnement, thèmes). À contrôler par l'utilisateur avec `./gradlew runIde` sur le dépôt de test.
+
+## Rapport de viabilité (S1-8) — porte de décision
+
+**Le hack est viable.** Aucune des difficultés listées en spec §4 ne nécessite le plan B. Écart majeur avec la spec : l'accroche est un `MergeTool`, pas une `DiffExtension`. Risque restant : classes `@ApiStatus.Internal` (`TextMergeViewer`, `MergeThreesideViewer`, champ protégé `myContentPanel`) ; tout est isolé dans l'adaptateur, un changement de version cassera la compilation du plugin (détectable) plutôt que le comportement, et le repli protège l'utilisateur au runtime pour les erreurs d'exécution.
