@@ -64,3 +64,7 @@ La spec (Q5) prévoyait « colonnes » par défaut. Installer le plugin pour obt
 
 Si le calcul à trois voies échoue (fichier trop gros, erreur), on ne bascule **pas** sur le merge natif (sa fenêtre est déjà ouverte avec notre viewer) : le Result devient une copie éditable de la base, une notification l'explique, Accept Left / Accept Right restent disponibles, et Apply demande confirmation. Le natif reste le repli pour tout échec à la création ou à l'ouverture. Libellé de fin de résolution repris du natif 252 : « All conflicts resolved ».
 
+## P3 — décisions de revue
+- « Resolve using… » du menu contextuel : couvert par Accept Left / Accept Right / Ignore / Reset ; l'entrée « Resolve using… » (choix des deux côtés) est reportée à P8 avec les actions du ruban natif.
+- Redessin complet à chaque modification du Result (risque perf, mineur) : à mesurer en P9 (fichier de 10 000 lignes). Suivi du changement de thème : P9.
+

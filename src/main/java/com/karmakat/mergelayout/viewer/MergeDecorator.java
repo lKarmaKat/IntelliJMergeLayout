@@ -44,6 +44,7 @@ final class MergeDecorator implements Disposable {
     private final EditorEx result;
     private final EditorEx right;
     private final List<RangeHighlighter> highlighters = new ArrayList<>();
+    private final List<MarkupModel> owners = new ArrayList<>();
     private boolean disposed;
 
     MergeDecorator(@NotNull MergeModel model, @NotNull EditorEx left, @NotNull EditorEx result, @NotNull EditorEx right) {
@@ -93,14 +94,14 @@ final class MergeDecorator implements Disposable {
             RangeHighlighter h = markup.addRangeHighlighter(offset, offset, LAYER, null, HighlighterTargetArea.LINES_IN_RANGE);
             h.setLineSeparatorColor(type.getColor(editor));
             h.setLineSeparatorPlacement(atEnd ? SeparatorPlacement.BOTTOM : SeparatorPlacement.TOP);
-            highlighters.add(h);
+            track(markup, h);
             return;
         }
         int start = document.getLineStartOffset(Math.min(range.start(), lineCount - 1));
         int end = document.getLineEndOffset(Math.min(range.end(), lineCount) - 1);
         TextAttributes attributes = new TextAttributes(null, type.getColor(editor), null, null, java.awt.Font.PLAIN);
         attributes.setErrorStripeColor(type.getMarkerColor(editor));
-        highlighters.add(markup.addRangeHighlighter(start, end, LAYER, attributes, HighlighterTargetArea.LINES_IN_RANGE));
+        track(markup, markup.addRangeHighlighter(start, end, LAYER, attributes, HighlighterTargetArea.LINES_IN_RANGE));
     }
 
     private static @NotNull TextDiffType diffType(@NotNull ChangeKind kind) {
@@ -126,14 +127,20 @@ final class MergeDecorator implements Disposable {
     private void addIcon(@NotNull EditorEx editor, int offset, @NotNull GutterIconRenderer renderer) {
         RangeHighlighter h = editor.getMarkupModel().addRangeHighlighter(offset, offset, LAYER, null, HighlighterTargetArea.EXACT_RANGE);
         h.setGutterIconRenderer(renderer);
+        track(editor.getMarkupModel(), h);
+    }
+
+    private void track(@NotNull MarkupModel markup, @NotNull RangeHighlighter h) {
         highlighters.add(h);
+        owners.add(markup);
     }
 
     private void clear() {
-        for (RangeHighlighter h : highlighters) {
-            h.dispose();
+        for (int i = 0; i < highlighters.size(); i++) {
+            owners.get(i).removeHighlighter(highlighters.get(i));
         }
         highlighters.clear();
+        owners.clear();
     }
 
     @Override
@@ -186,12 +193,12 @@ final class MergeDecorator implements Disposable {
 
         @Override
         public boolean equals(Object o) {
-            return o instanceof IconRenderer r && icon == r.icon && Objects.equals(tooltip, r.tooltip);
+            return this == o;
         }
 
         @Override
         public int hashCode() {
-            return Objects.hash(icon, tooltip);
+            return System.identityHashCode(this);
         }
     }
 }

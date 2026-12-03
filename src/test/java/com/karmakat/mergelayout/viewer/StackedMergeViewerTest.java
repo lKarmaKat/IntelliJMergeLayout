@@ -372,4 +372,30 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
             }
         }
     }
+
+    public void testHighlightersFollowManualResultEdits() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        MergeChange first = viewer.model().changes().get(0);
+        int before = first.result().start();
+        var doc = viewer.resultEditor().getDocument();
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(getProject(), () -> doc.insertString(0, "// a" + BSn() + "// b" + BSn()));
+        assertEquals(before + 2, first.result().start());
+        assertEquals(29, viewer.highlighterCountForTests());
+        var zone = java.util.Arrays.stream(viewer.resultEditor().getMarkupModel().getAllHighlighters())
+                .filter(h -> h.getTargetArea() == com.intellij.openapi.editor.markup.HighlighterTargetArea.LINES_IN_RANGE && h.getStartOffset() != h.getEndOffset())
+                .map(h -> doc.getLineNumber(h.getStartOffset())).toList();
+        assertTrue("zone redrawn at shifted line", zone.contains(first.result().start()));
+    }
+
+    public void testGutterIconClickResolves() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        var icon = java.util.Arrays.stream(viewer.leftEditor().getMarkupModel().getAllHighlighters())
+                .map(com.intellij.openapi.editor.markup.RangeHighlighter::getGutterIconRenderer).filter(java.util.Objects::nonNull)
+                .findFirst().orElseThrow();
+        var action = ((com.intellij.openapi.editor.markup.GutterIconRenderer) icon).getClickAction();
+        action.actionPerformed(com.intellij.testFramework.TestActionEvent.createTestEvent(action));
+        assertEquals(1, viewer.model().changes().stream().filter(MergeChange::isResolved).count());
+    }
 }
