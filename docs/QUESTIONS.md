@@ -80,3 +80,4 @@ Si le calcul à trois voies échoue (fichier trop gros, erreur), on ne bascule *
 - Écouteurs du modèle désormais désinscrits (`addChangeListener` renvoie un « remover », appelé au dispose du décorateur et de la barre).
 - Puces reconstruites seulement si leur contenu change ; nom de symbole mis en cache tant que le document n'est pas committé (pas de clignotement).
 - Contraste de la pastille (`Component.borderColor`) et nom PSI sur un vrai dépôt : à vérifier au `runIde` (checklist phase 4).
+- P5 : extraction d'une fonction pure de formatage des puces et assertions plus strictes reportées à P9.
