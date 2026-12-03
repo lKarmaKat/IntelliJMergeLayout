@@ -32,20 +32,24 @@ Conséquence : tout le travail de données (récupération des versions, calcul 
 
 ## 4. Approche technique
 
-### Décision
-Approche « hack du viewer existant » : un `MergeTool` enregistré en premier (point d'extension public `com.intellij.diff.merge.MergeTool`, `order="first"`) prend en charge les `TextMergeRequest`, crée le viewer de merge natif puis réarrange ses composants Swing : Left et Right en haut dans un splitter horizontal, Result en bas dans un splitter vertical. **Correction 2026-12-03 (spike S1-1) :** la version initiale de la spec prévoyait une `DiffExtension` ; or `DiffExtension.onViewerCreated` n'est appelé que par `DiffRequestProcessor`, et le merge passe par `MergeRequestProcessor`, qui ne l'appelle jamais (voir `docs/spike-S1.md`). Les mêmes éditeurs sont réutilisés, donc couleurs, icônes de marge, navigation et bouton Apply continuent de fonctionner sans être réécrits.
+### Décision (révisée le 2026-12-03 : plan B retenu)
+Le plan initial, un « hack » du viewer natif (réarranger ses composants Swing), a été exploré par le spike S1 (`docs/spike-S1.md`) : il est faisable mais repose sur des classes `@ApiStatus.Internal` (`TextMergeViewer`, `MergeThreesideViewer`). **L'utilisateur a choisi le plan B** : un `MergeTool` propre au plugin (point d'extension public `com.intellij.diff.merge.MergeTool`, `order="first"`) qui prend en charge les `TextMergeRequest`, crée ses propres éditeurs sur les documents de la requête, calcule les zones de conflit, et dispose Left et Right côte à côte en haut, Result en bas. Le code du hack est archivé sur `slice/S1-spike-adaptateur`.
 
-### Difficultés connues
-- Les ribbons (liaisons courbes entre colonnes) sont dessinés entre éditeurs adjacents horizontalement : à masquer ou remplacer.
-- Le scroll synchronisé est câblé gauche↔centre et centre↔droite : à désactiver et remplacer (Left↔Right, Result indépendant ou ancré).
-- Titres, barres d'outils et marges des panneaux d'origine sont à déplacer avec eux.
-- Classes internes de la plateforme : fragilité à chaque mise à jour majeure de l'IDE. Tout l'accès aux internes doit être isolé dans **une seule classe adaptateur**.
+Note de correction : la spec initiale prévoyait une `DiffExtension` ; `DiffExtension.onViewerCreated` n'est appelé que par `DiffRequestProcessor`, jamais pour le merge.
 
-### Plan B (si le spike échoue)
-Écrire un `MergeTool` complet (trois éditeurs, calcul des zones via `ComparisonManager` et les fragments de merge, flèches accept/ignore, surlignage, navigation, undo, scroll synchronisé, Apply). Plus propre, mais coût estimé à plusieurs semaines.
+Principes :
+- Repli permanent : en cas d'échec, ou si le réglage est « Columns », on délègue au merge natif (`DiffManagerEx.getMergeTools()`).
+- Aucune classe interne si possible ; sinon isolée dans une classe adaptateur unique (NFR-6).
+- Apply/Cancel via `MergeContext.finishMerge` ; la logique Git et le `MergeProvider` ne sont pas touchés.
+- Périmètre v1 : layout empilé, numérotation, barre de conflits, conflit ciblé, provenance. Les actions du bandeau natif (« Apply non-conflicting changes », « Resolve automatically ») viennent ensuite (tranche P8).
+
+### Difficultés
+- Calcul des conflits à trois voies : API publique à vérifier (spike P0), sinon algorithme maison.
+- Scroll synchronisé, surlignage, marges, undo : à réimplémenter.
+- Reproduire fidèlement les libellés et couleurs natifs (FR-10, FR-11).
 
 ### Estimation
-Prototype avec layout voulu et flèches fonctionnelles : quelques jours ; polish (scroll, titres, cas limites) : plus long.
+Plan B : plusieurs semaines ; à resserrer après le spike P0.
 
 ## 5. Exigences fonctionnelles
 
@@ -145,17 +149,20 @@ Les plus faciles à ajouter à la maquette E : FR-20, FR-21, FR-23.
 - Tests : tests unitaires pour la logique pure (calcul de la fenêtre de contexte, nommage, état des conflits) ; tests plateforme (`BasePlatformTestCase`) pour l'extension ; **validation visuelle manuelle par l'utilisateur** (`./gradlew runIde` + captures), car un agent ne voit pas l'interface graphique.
 - Dépôt de test : un script génère un dépôt Git avec trois conflits dans un fichier `AidCalculator.java` (un changement bleu, un vert, un gris en plus), reprenant l'exemple des maquettes.
 
-## 13. Découpage en slices proposé (point de départ, à affiner en phase 1)
+## 13. Découpage en slices (plan B)
 
 | Slice | Contenu | Exigences |
 |---|---|---|
-| S0 | Échafaudage : Gradle, `plugin.xml`, `runIde`, README, harnais de tests, script du dépôt de test à trois conflits | — |
-| S1 | Spike + adaptateur : accroche `MergeTool` (et non `DiffExtension`, voir §4), détection du viewer de merge, journalisation de la hiérarchie Swing, repli natif. **Porte de décision : hack viable, sinon plan B.** | FR-12, NFR-4, NFR-6 |
-| S2 | Layout empilé : réorganisation des volets, masquage des ribbons, scroll synchronisé Left↔Right, thèmes | FR-1, FR-10, FR-11 |
-| S3 | Réglage Columns/Stacked et séparateur redimensionnable | FR-2, FR-3 |
-| S4 | Numérotation des conflits et icônes de marge adaptées (chevron vers le bas) | FR-4, FR-5, FR-13 |
-| S5 | Barre de conflits et sélection | FR-6 |
-| S6 | Mode conflit ciblé et bande de liaison, Result ancré | FR-7, FR-8 |
-| S7 | Provenance après résolution | FR-9 |
-| S8 | Finitions : accessibilité, i18n, documentation, empaquetage | NFR-7, NFR-8 |
-| S9+ | Backlog (section 8), au choix de l'utilisateur | FR-20… |
+| S0 | Échafaudage (terminée) | — |
+| S1 | Spike du hack du viewer natif (terminée, archivée ; a prouvé la faisabilité du hack et corrigé l'accroche) | FR-12, NFR-4 |
+| P0 | Spike API : inventaire de l'API publique (calcul à trois voies, éditeurs, undo), décision sur l'algorithme. Porte de décision. | NFR-6 |
+| P1 | Modèle pur : zones, états, numérotation, accept/ignore/reset | FR-5, FR-13 |
+| P2 | Viewer minimal : `MergeTool` propre, trois éditeurs empilés, Apply/Cancel, repli natif, réglage Columns → natif | FR-1, FR-2, FR-11, FR-12 |
+| P3 | Surlignage, marges, icônes Ignore et chevron Accept | FR-4, FR-10 |
+| P4 | Navigation, scroll Left↔Right, séparateurs mémorisés | FR-3 |
+| P5 | Pastilles numérotées et barre de conflits | FR-5, FR-6 |
+| P6 | Mode conflit ciblé et bande de liaison | FR-7, FR-8 |
+| P7 | Provenance | FR-9 |
+| P8 | Actions natives du bandeau (apply non-conflicting, resolve automatically), undo/redo complet | FR-11 |
+| P9 | Finitions : accessibilité, i18n, performance, empaquetage | NFR-5, NFR-7, NFR-8 |
+| P10+ | Backlog (section 8) | FR-20… |

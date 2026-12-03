@@ -37,3 +37,11 @@ Statut : phase 0 (cadrage), 2026-12-02. À revoir avec l'utilisateur en phase 4.
 - Test qui écrit `build/spike-S1-hierarchy.txt` par chemin relatif.
 - Fuite possible des éditeurs si le constructeur de `TextMergeViewer` échoue en cours de route (le repli natif reste fonctionnel).
 
+## Décision d'architecture (2026-12-03) : plan B
+
+L'utilisateur choisit le plan B (outil de merge propre) malgré le coût supérieur. Décisions associées, prises sur recommandation de l'agent et acceptées :
+1. Repli permanent sur le merge natif en cas d'échec de notre outil.
+2. Priorité de la v1 : layout empilé, numérotation, barre de conflits. Les actions du bandeau natif viennent après (P8).
+3. Réglage « Columns » : délégation au merge natif, sans recréer l'affichage.
+L'utilisateur a laissé l'agent travailler en autonomie, séquentiellement, sans lancer trop d'agents en parallèle.
+
