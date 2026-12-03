@@ -34,9 +34,9 @@ final class ConflictBar extends JPanel implements Disposable {
     private final EditorEx right;
     private final @Nullable Project project;
     private final JPanel chips = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-    private final JButton acceptLeft = new JButton(MergeLayoutBundle.message("action.accept.left"));
-    private final JButton acceptRight = new JButton(MergeLayoutBundle.message("action.accept.right"));
-    private final JButton reset = new JButton(MergeLayoutBundle.message("action.reset"));
+    private final JButton acceptLeft = new FlatButton(MergeLayoutBundle.message("action.accept.left"));
+    private final JButton acceptRight = new FlatButton(MergeLayoutBundle.message("action.accept.right"));
+    private final JButton reset = new FlatButton(MergeLayoutBundle.message("action.reset"));
     private final Runnable removeListener;
     private @Nullable MergeChange selected;
     private @Nullable java.util.function.Consumer<MergeChange> onReveal;
@@ -156,6 +156,51 @@ final class ConflictBar extends JPanel implements Disposable {
         acceptLeft.setEnabled(any);
         acceptRight.setEnabled(any);
         reset.setEnabled(resetTarget() != null);
+    }
+
+    /** Flat button with the same hover and pressed feedback as the toolbar buttons. */
+    private static final class FlatButton extends JButton {
+        private boolean hovered;
+
+        FlatButton(String text) {
+            super(text);
+            setContentAreaFilled(false);
+            setOpaque(false);
+            setFocusPainted(false);
+            setRolloverEnabled(true);
+            setBorder(JBUI.Borders.empty(3, 10));
+            addMouseListener(new java.awt.event.MouseAdapter() {
+                @Override
+                public void mouseEntered(java.awt.event.MouseEvent e) {
+                    hovered = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(java.awt.event.MouseEvent e) {
+                    hovered = false;
+                    repaint();
+                }
+            });
+        }
+
+        @Override
+        protected void paintComponent(java.awt.Graphics g) {
+            if (isEnabled() && (hovered || getModel().isPressed())) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                try {
+                    g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                    g2.setColor(getModel().isPressed()
+                                ? com.intellij.util.ui.JBUI.CurrentTheme.ActionButton.pressedBackground()
+                                : com.intellij.util.ui.JBUI.CurrentTheme.ActionButton.hoverBackground());
+                    int arc = JBUI.scale(6);
+                    g2.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
+                } finally {
+                    g2.dispose();
+                }
+            }
+            super.paintComponent(g);
+        }
     }
 
     @NotNull JComponent chipsForTests() {
