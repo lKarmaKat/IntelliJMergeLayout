@@ -18,6 +18,7 @@ public final class InMemoryResultText implements ResultText {
         List<String> window = lines.subList(startLine, endLine);
         window.clear();
         lines.addAll(startLine, new ArrayList<>(newLines));
+        if (lines.isEmpty()) lines.add(""); // like a document: an empty text is one empty line
     }
 
     public @NotNull String text() {

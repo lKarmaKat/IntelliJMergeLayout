@@ -7,34 +7,37 @@ import com.intellij.diff.merge.MergeTool;
 import com.intellij.diff.merge.TextMergeRequest;
 import com.intellij.openapi.diagnostic.Logger;
 import com.intellij.openapi.progress.ProcessCanceledException;
-import com.karmakat.mergelayout.platform.MergeViewerAdapter;
+import com.karmakat.mergelayout.settings.MergeLayoutSettings;
 import com.karmakat.mergelayout.ui.MergeLayoutNotifier;
+import com.karmakat.mergelayout.viewer.StackedMergeViewer;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.TestOnly;
+
+import java.util.function.Consumer;
 
 /**
- * Registered before the native text merge tool. It takes the same requests (text, three sides) and
- * returns the native viewer rearranged in a stacked layout. If anything fails, the next tool able to
- * show the request (the native one) is used, so a conflict can always be resolved (FR-12).
- * Only public API here; everything internal lives in {@link MergeViewerAdapter}.
+ * The plugin's merge tool, registered before the native text merge tool. It handles text requests when the
+ * layout setting is "Stacked"; otherwise the native tool is used. If creating our viewer fails, the next tool
+ * able to show the request (the native one) is used, so a conflict can always be resolved (FR-12).
  */
 public final class StackedMergeTool implements MergeTool {
     private static final Logger LOG = Logger.getInstance(StackedMergeTool.class);
 
+    private static volatile @Nullable Consumer<String> failureInjectorForTests;
+
     @Override
     public @NotNull MergeViewer createComponent(@NotNull MergeContext context, @NotNull MergeRequest request) {
         try {
-            MergeViewerAdapter adapter = MergeViewerAdapter.create(
-                    context, (TextMergeRequest) request,
-                    (project, cause) -> MergeLayoutNotifier.notifyFallback(project));
-            context.putUserData(MergeViewerAdapter.KEY, adapter);
-            return adapter.getViewer();
+            Consumer<String> injector = failureInjectorForTests;
+            if (injector != null) injector.accept("create");
+            return new StackedMergeViewer(context, (TextMergeRequest) request);
         }
         catch (ProcessCanceledException | VirtualMachineError e) {
             throw e;
         }
         catch (Throwable t) {
             LOG.warn("Could not create the stacked merge viewer; using the next merge tool", t);
-            context.putUserData(MergeViewerAdapter.KEY, null);
             MergeLayoutNotifier.notifyFallback(context.getProject());
             return nextTool(context, request).createComponent(context, request);
         }
@@ -42,14 +45,20 @@ public final class StackedMergeTool implements MergeTool {
 
     @Override
     public boolean canShow(@NotNull MergeContext context, @NotNull MergeRequest request) {
-        return request instanceof TextMergeRequest;
+        return request instanceof TextMergeRequest
+               && MergeLayoutSettings.getInstance().getLayout() == MergeLayoutSettings.Layout.STACKED;
     }
 
     private @NotNull MergeTool nextTool(@NotNull MergeContext context, @NotNull MergeRequest request) {
         // The native TextMergeTool is not an extension: getMergeTools() appends it after the extensions.
         for (MergeTool tool : DiffManagerEx.getInstance().getMergeTools()) {
-            if (tool != this && !(tool instanceof StackedMergeTool) && tool.canShow(context, request)) return tool;
+            if (!(tool instanceof StackedMergeTool) && tool.canShow(context, request)) return tool;
         }
         throw new IllegalStateException("No other merge tool can show " + request);
+    }
+
+    @TestOnly
+    public static void setFailureInjectorForTests(@Nullable Consumer<String> injector) {
+        failureInjectorForTests = injector;
     }
 }

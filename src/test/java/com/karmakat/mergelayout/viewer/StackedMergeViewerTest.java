@@ -1,0 +1,232 @@
+package com.karmakat.mergelayout.viewer;
+
+import com.intellij.diff.DiffRequestFactory;
+import com.intellij.diff.merge.MergeContext;
+import com.intellij.diff.merge.MergeResult;
+import com.intellij.diff.merge.MergeTool;
+import com.intellij.diff.merge.TextMergeRequest;
+import com.intellij.notification.Notification;
+import com.intellij.notification.Notifications;
+import com.intellij.openapi.project.Project;
+import com.intellij.openapi.ui.TestDialog;
+import com.intellij.openapi.ui.TestDialogManager;
+import com.intellij.openapi.util.Disposer;
+import com.intellij.testFramework.PlatformTestUtil;
+import com.intellij.testFramework.fixtures.BasePlatformTestCase;
+import com.intellij.ui.JBSplitter;
+import com.karmakat.mergelayout.StackedMergeTool;
+import com.karmakat.mergelayout.model.ChangeType;
+import com.karmakat.mergelayout.model.MergeChange;
+import com.karmakat.mergelayout.model.MergeModel;
+import com.karmakat.mergelayout.model.Side;
+import com.karmakat.mergelayout.settings.MergeLayoutSettings;
+import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
+
+import javax.swing.Action;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.event.ActionEvent;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+public class StackedMergeViewerTest extends BasePlatformTestCase {
+    private final List<MergeResult> finished = new ArrayList<>();
+    private final List<Notification> notifications = new ArrayList<>();
+    private MergeContext context;
+
+    @Override
+    protected void setUp() throws Exception {
+        super.setUp();
+        getProject().getMessageBus().connect(getTestRootDisposable()).subscribe(Notifications.TOPIC, new Notifications() {
+            @Override
+            public void notify(@NotNull Notification notification) {
+                notifications.add(notification);
+            }
+        });
+        TestDialogManager.setTestDialog(TestDialog.OK);
+    }
+
+    @Override
+    protected void tearDown() throws Exception {
+        try {
+            StackedMergeTool.setFailureInjectorForTests(null);
+            TestDialogManager.setTestDialog(TestDialog.DEFAULT);
+            MergeLayoutSettings.getInstance().setLayout(MergeLayoutSettings.Layout.STACKED);
+        }
+        finally {
+            super.tearDown();
+        }
+    }
+
+    private static String fixture(String name) throws IOException {
+        return Files.readString(Path.of("src", "test", "resources", "fixtures", "AidCalculator." + name + ".txt"), StandardCharsets.UTF_8);
+    }
+
+    private @NotNull MergeTool.MergeViewer open() throws Exception {
+        var file = myFixture.configureByText("AidCalculator.java", fixture("base")).getVirtualFile();
+        TextMergeRequest request = DiffRequestFactory.getInstance().createTextMergeRequest(
+                getProject(), file,
+                List.of(fixture("left").getBytes(StandardCharsets.UTF_8), fixture("base").getBytes(StandardCharsets.UTF_8),
+                        fixture("right").getBytes(StandardCharsets.UTF_8)),
+                "Merge", List.of("Changes from left", "Result", "Changes from right"), r -> {});
+        context = new MergeContext() {
+            @Override public @Nullable Project getProject() { return StackedMergeViewerTest.this.getProject(); }
+            @Override public void finishMerge(@NotNull MergeResult result) { finished.add(result); }
+            @Override public boolean isFocusedInWindow() { return false; }
+            @Override public void requestFocusInWindow() { }
+        };
+        StackedMergeTool tool = new StackedMergeTool();
+        assertTrue(tool.canShow(context, request));
+        MergeTool.MergeViewer viewer = tool.createComponent(context, request);
+        JPanel host = new JPanel(new BorderLayout());
+        host.add(viewer.getComponent());
+        viewer.init();
+        Disposer.register(getTestRootDisposable(), viewer);
+        return viewer;
+    }
+
+    private static void waitForModel(StackedMergeViewer viewer) throws InterruptedException {
+        long end = System.currentTimeMillis() + 15_000;
+        while (viewer.model() == null && System.currentTimeMillis() < end) {
+            PlatformTestUtil.dispatchAllEventsInIdeEventQueue();
+            Thread.sleep(20);
+        }
+        assertNotNull("model computed", viewer.model());
+    }
+
+    private static @Nullable Container commonAncestor(Component a, Component b) {
+        for (Container p = a.getParent(); p != null; p = p.getParent()) {
+            if (SwingUtilities.isDescendingFrom(b, p)) return p;
+        }
+        return null;
+    }
+
+    public void testLayoutIsStackedWithTitles() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        Container leftRight = commonAncestor(viewer.leftEditor().getComponent(), viewer.rightEditor().getComponent());
+        assertTrue(leftRight instanceof JBSplitter && !((JBSplitter) leftRight).isVertical());
+        Container all = commonAncestor(leftRight, viewer.resultEditor().getComponent());
+        assertTrue(all instanceof JBSplitter && ((JBSplitter) all).isVertical());
+        assertSame(all, viewer.getComponent());
+        assertTrue(text(viewer.getComponent()).contains("Changes from left"));
+        assertTrue(text(viewer.getComponent()).contains("Changes from right"));
+    }
+
+    private static String text(Container c) {
+        StringBuilder sb = new StringBuilder();
+        for (Component child : c.getComponents()) {
+            if (child instanceof javax.swing.JLabel l) sb.append(l.getText()).append('|');
+            if (child instanceof Container cc) sb.append(text(cc));
+        }
+        return sb.toString();
+    }
+
+    public void testResultStartsAsBaseAndTheModelFindsTheConflicts() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        assertTrue("result read-only until the diff is ready", viewer.resultEditor().isViewer());
+        assertFalse("Apply disabled until the diff is ready", viewer.getResolveAction(MergeResult.RESOLVED).isEnabled());
+        assertEquals(fixture("base"), viewer.resultEditor().getDocument().getText());
+        assertTrue(viewer.leftEditor().isViewer());
+        assertTrue(viewer.rightEditor().isViewer());
+
+        waitForModel(viewer);
+        MergeModel model = viewer.model();
+        assertEquals(5, model.changes().size());
+        assertEquals(3, model.openConflictCount());
+        assertFalse(viewer.resultEditor().isViewer());
+        assertTrue(viewer.getResolveAction(MergeResult.RESOLVED).isEnabled());
+        assertFalse(viewer.isContentModified());
+    }
+
+    public void testResolvingThroughTheModelEditsTheResultAndMarksItModified() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        MergeModel model = viewer.model();
+        MergeChange conflict = model.changes().stream().filter(c -> c.type() == ChangeType.CONFLICT).findFirst().orElseThrow();
+        model.accept(conflict, Side.LEFT);
+        assertTrue(viewer.resultEditor().getDocument().getText().contains("boolean single"));
+        assertTrue(viewer.isContentModified());
+        assertEquals(2, model.openConflictCount());
+
+        // typing in the Result keeps the model's ranges in step with the document
+        MergeChange next = model.changes().stream().filter(c -> c.type() == ChangeType.CONFLICT && !c.isResolved()).findFirst().orElseThrow();
+        int line = next.result().start();
+        com.intellij.openapi.command.WriteCommandAction.runWriteCommandAction(getProject(),
+                () -> viewer.resultEditor().getDocument().insertString(0, "// header" + BSn() + "// header2" + BSn()));
+        assertEquals(line + 2, next.result().start());
+    }
+
+    private static String BSn() {
+        return String.valueOf((char) 10);
+    }
+
+    public void testApplyLeftRightCancelCallFinishMerge() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        for (MergeResult r : MergeResult.values()) {
+            viewer.getResolveAction(r).actionPerformed(new ActionEvent(this, 0, "x"));
+        }
+        assertEquals(List.of(MergeResult.CANCEL, MergeResult.LEFT, MergeResult.RIGHT, MergeResult.RESOLVED),
+                     orderedByEnum(finished));
+        assertEquals("Apply", viewer.getResolveAction(MergeResult.RESOLVED).getValue(Action.NAME));
+        assertEquals("Accept Left", viewer.getResolveAction(MergeResult.LEFT).getValue(Action.NAME));
+    }
+
+    private static List<MergeResult> orderedByEnum(List<MergeResult> results) {
+        List<MergeResult> copy = new ArrayList<>(results);
+        copy.sort(java.util.Comparator.comparingInt(Enum::ordinal));
+        return copy;
+    }
+
+    public void testDeclinedConfirmationDoesNotFinish() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        TestDialogManager.setTestDialog(TestDialog.NO);
+        viewer.getResolveAction(MergeResult.RESOLVED).actionPerformed(new ActionEvent(this, 0, "x")); // 3 conflicts open
+        assertTrue(finished.isEmpty());
+        TestDialogManager.setTestDialog(TestDialog.OK);
+        viewer.getResolveAction(MergeResult.RESOLVED).actionPerformed(new ActionEvent(this, 0, "x"));
+        assertEquals(List.of(MergeResult.RESOLVED), finished);
+    }
+
+    public void testColumnsSettingLeavesTheNativeTool() throws Exception {
+        var file = myFixture.configureByText("A.java", "a").getVirtualFile();
+        TextMergeRequest request = DiffRequestFactory.getInstance().createTextMergeRequest(
+                getProject(), file, List.of(new byte[0], new byte[0], new byte[0]), "m", List.of("a", "b", "c"), r -> {});
+        MergeContext ctx = new MergeContext() {
+            @Override public @Nullable Project getProject() { return StackedMergeViewerTest.this.getProject(); }
+            @Override public void finishMerge(@NotNull MergeResult result) { }
+            @Override public boolean isFocusedInWindow() { return false; }
+            @Override public void requestFocusInWindow() { }
+        };
+        MergeLayoutSettings.getInstance().setLayout(MergeLayoutSettings.Layout.COLUMNS);
+        assertFalse(new StackedMergeTool().canShow(ctx, request));
+        MergeLayoutSettings.getInstance().setLayout(MergeLayoutSettings.Layout.STACKED);
+        assertTrue(new StackedMergeTool().canShow(ctx, request));
+    }
+
+    public void testCreationFailureFallsBackToTheNativeTool() throws Exception {
+        StackedMergeTool.setFailureInjectorForTests(stage -> { throw new LinkageError("injected: internal API changed"); });
+        MergeTool.MergeViewer viewer = open();
+        assertEquals("TextMergeViewer", viewer.getClass().getSimpleName());
+        assertEquals(1, notifications.size());
+        assertEquals("Merge Layout", notifications.get(0).getGroupId());
+    }
+
+    public void testDisposeReleasesTheEditors() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        var left = viewer.leftEditor();
+        var result = viewer.resultEditor();
+        viewer.dispose();
+        assertTrue(left.isDisposed());
+        assertTrue(result.isDisposed());
+    }
+}

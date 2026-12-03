@@ -55,3 +55,8 @@ Pour limiter le coût sous autonomie complète, la revue par l'agent reviewer es
 - Une édition manuelle de l'utilisateur dans une zone déjà résolue (APPLIED_*) la laisse « résolue » alors que son contenu n'est plus la version choisie. Choix : on ne re-ouvre pas automatiquement (comportement proche du natif) ; la provenance (P7) devra le signaler.
 - `ThreeWayDiffer` reste dans le package `model` : c'est le seul pont vers l'API publique de la plateforme, vérifié par `ModelPurityTest`.
 - Le contrat `ResultText` pour les bornes de fin de document est documenté ; l'implémentation sur `Document` (P2) devra être comparée à `InMemoryResultText` par un test de propriété.
+
+## Décision P2 : layout par défaut
+
+La spec (Q5) prévoyait « colonnes » par défaut. Installer le plugin pour obtenir le layout empilé et devoir encore l'activer dans les réglages serait surprenant : **le défaut est « Stacked »** (réglage Settings | Tools | Merge Layout, « Columns » = merge natif). À revoir avec l'utilisateur en phase 4.
+
