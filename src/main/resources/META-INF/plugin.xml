@@ -18,4 +18,9 @@
                                  id="com.karmakat.mergelayout.settings" bundle="messages.MergeLayoutBundle" key="configurable.name"/>
         <notificationGroup id="Merge Layout" displayType="BALLOON" key="notification.group.name"/>
     </extensions>
+
+    <!-- "Annotate with Git Blame" in the gutter of the Left and Right editors -->
+    <extensions defaultExtensionNs="com.intellij.openapi.vcs.actions">
+        <AnnotateToggleAction.Provider implementation="com.karmakat.mergelayout.viewer.BlameProvider"/>
+    </extensions>
 </idea-plugin>

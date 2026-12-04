@@ -116,6 +116,8 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             List<String> titles = titles(request);
             leftEditor = createEditor(leftContent, true);
             rightEditor = createEditor(rightContent, true);
+            installBlame(leftEditor, leftContent); // "Annotate with Git Blame" in the gutter, as in the native viewer
+            installBlame(rightEditor, rightContent);
             resultEditor = createEditor(request.getOutputContent(), false);
             resultEditor.setViewer(true); // read-only until the diff is computed (the model must see every edit)
 
@@ -179,6 +181,12 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         editor.getSettings().setLineMarkerAreaShown(true);
         createdEditors.add(editor);
         return editor;
+    }
+
+    private void installBlame(@NotNull EditorEx editor, @NotNull DocumentContent content) {
+        editor.putUserData(BlameProvider.CONTENT, content);
+        var annotate = com.intellij.openapi.actionSystem.ActionManager.getInstance().getAction("Annotate");
+        if (annotate != null) editor.getGutterComponentEx().setGutterPopupGroup(new com.intellij.openapi.actionSystem.DefaultActionGroup(annotate));
     }
 
     private static @NotNull JComponent sidePanel(@NotNull String title, @NotNull EditorEx editor) {

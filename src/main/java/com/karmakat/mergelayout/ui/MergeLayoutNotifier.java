@@ -23,6 +23,16 @@ public final class MergeLayoutNotifier {
                 .notify(project);
     }
 
+    public static void notifyBlameFailed(@Nullable Project project, @Nullable String reason) {
+        NotificationGroupManager.getInstance()
+                .getNotificationGroup(GROUP_ID)
+                .createNotification(
+                        MergeLayoutBundle.message("notification.fallback.title"),
+                        MergeLayoutBundle.message("notification.blame.failed", reason == null ? "" : reason),
+                        NotificationType.WARNING)
+                .notify(project);
+    }
+
     public static void notifyFallback(@Nullable Project project) {
         NotificationGroupManager.getInstance()
                 .getNotificationGroup(GROUP_ID)
