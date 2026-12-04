@@ -1,7 +1,6 @@
 package com.karmakat.mergelayout.viewer;
 
 import com.intellij.openapi.Disposable;
-import com.intellij.openapi.editor.FoldRegion;
 import com.intellij.openapi.editor.LogicalPosition;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.diff.util.TextDiffType;
@@ -31,8 +30,7 @@ final class TargetedView implements Disposable {
     private final EditorEx right;
     private final ScrollSynchronizer synchronizer;
     private final Band band = new Band();
-    private final List<FoldRegion> folds = new ArrayList<>();
-    private final List<EditorEx> foldOwners = new ArrayList<>();
+    private final FoldSet folds = new FoldSet();
     private boolean enabled;
     private boolean showAll;
     private java.util.function.Supplier<List<MergeChange>> allChanges = List::of;
@@ -116,9 +114,7 @@ final class TargetedView implements Disposable {
     }
 
     private void fold(@NotNull EditorEx editor, boolean rightSide) {
-        var document = editor.getDocument();
-        if (document.getTextLength() == 0 || shown == null) return;
-        int total = Math.max(1, document.getLineCount());
+        if (editor.getDocument().getTextLength() == 0 || shown == null) return;
         List<LineRange> zones = new ArrayList<>();
         if (showAll) {
             for (MergeChange c : allChanges.get()) zones.add(rightSide ? c.right() : c.left());
@@ -126,59 +122,11 @@ final class TargetedView implements Disposable {
         else {
             zones.add(rightSide ? shown.right() : shown.left());
         }
-        List<LineRange> windows = merge(zones, total);
-        editor.getFoldingModel().runBatchFoldingOperation(() -> {
-            int previousEnd = 0; // first line not yet accounted for
-            for (LineRange w : windows) {
-                if (w.start() > previousEnd) {
-                    if (previousEnd == 0) addFold(editor, 0, document.getLineStartOffset(w.start()));
-                    else addFold(editor, document.getLineEndOffset(previousEnd - 1), document.getLineEndOffset(w.start() - 1));
-                }
-                previousEnd = Math.max(previousEnd, w.end());
-            }
-            if (previousEnd < total) {
-                addFold(editor, document.getLineEndOffset(previousEnd - 1), document.getTextLength());
-            }
-        });
-    }
-
-    /** Context windows of the zones, sorted, with overlapping or touching ones joined. */
-    private static @NotNull List<LineRange> merge(@NotNull List<LineRange> zones, int total) {
-        List<LineRange> windows = new ArrayList<>();
-        for (LineRange z : zones) windows.add(ContextWindow.of(z, total, ContextWindow.DEFAULT_CONTEXT));
-        windows.sort(java.util.Comparator.comparingInt(LineRange::start));
-        List<LineRange> merged = new ArrayList<>();
-        for (LineRange w : windows) {
-            if (!merged.isEmpty() && w.start() <= merged.get(merged.size() - 1).end()) {
-                LineRange last = merged.remove(merged.size() - 1);
-                merged.add(new LineRange(last.start(), Math.max(last.end(), w.end())));
-            }
-            else {
-                merged.add(w);
-            }
-        }
-        return merged;
-    }
-
-    private void addFold(@NotNull EditorEx editor, int start, int end) {
-        if (end <= start) return;
-        // "never expands": a caret move, Find or Ctrl+End must not reveal the rest of the file while the mode is on
-        var model = (com.intellij.openapi.editor.ex.FoldingModelEx) editor.getFoldingModel();
-        FoldRegion region = model.createFoldRegion(start, end, "", null, true);
-        if (region == null) return;
-        region.setExpanded(false);
-        folds.add(region);
-        foldOwners.add(editor);
+        folds.foldOutside(editor, zones, ContextWindow.DEFAULT_CONTEXT);
     }
 
     private void clearFolds() {
-        for (int i = 0; i < folds.size(); i++) {
-            EditorEx editor = foldOwners.get(i);
-            FoldRegion region = folds.get(i);
-            if (!editor.isDisposed()) editor.getFoldingModel().runBatchFoldingOperation(() -> editor.getFoldingModel().removeFoldRegion(region));
-        }
         folds.clear();
-        foldOwners.clear();
     }
 
     private static void scrollTopToBottom(@NotNull EditorEx editor, @NotNull LineRange zone) {

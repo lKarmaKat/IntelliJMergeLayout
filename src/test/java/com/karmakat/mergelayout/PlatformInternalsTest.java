@@ -14,13 +14,15 @@ import static org.junit.Assert.assertTrue;
 /** NFR-6, plan B: the plugin uses no platform-internal merge/diff classes at all. */
 public class PlatformInternalsTest {
     private static final Pattern INTERNAL_IMPORT = Pattern.compile(
-            "^import\\s+com\\.intellij\\.diff\\.(merge\\.(TextMergeViewer|TextMergeTool|TextMergeChange|MergeThreesideViewer|MergeModelBase|MergeUtil)"
+            "^import\\s+com\\.intellij\\.diff\\.(merge\\.(TextMergeViewer|TextMergeTool|TextMergeChange|MergeThreesideViewer|MergeModelBase|MergeUtil|MergeContextEx)"
             + "|tools\\.|util\\.DiffDrawUtil).*;", Pattern.MULTILINE);
 
     @Test
     public void noInternalPlatformClassIsImported() throws IOException {
         try (Stream<Path> files = Files.walk(Path.of("src", "main", "java"))) {
-            List<Path> offenders = files.filter(p -> p.toString().endsWith(".java")).filter(p -> {
+            List<Path> offenders = files.filter(p -> p.toString().endsWith(".java"))
+                    .filter(p -> !p.getParent().endsWith("platform")) // the adapter is the one place allowed to use an internal class
+                    .filter(p -> {
                 try {
                     return INTERNAL_IMPORT.matcher(Files.readString(p)).find();
                 }

@@ -17,8 +17,8 @@ import org.jetbrains.annotations.TestOnly;
 import java.util.function.Consumer;
 
 /**
- * The plugin's merge tool, registered before the native text merge tool. It handles text requests when the
- * layout setting is "Stacked"; otherwise the native tool is used. If creating our viewer fails, the next tool
+ * The plugin's merge tool, registered before the native text merge tool. It handles every text request: with the
+ * layout setting "Stacked" it shows our viewer, with "Columns" the native viewer wrapped so that it carries our layout button. If creating our viewer fails, the next tool
  * able to show the request (the native one) is used, so a conflict can always be resolved (FR-12).
  */
 public final class StackedMergeTool implements MergeTool {
@@ -31,6 +31,10 @@ public final class StackedMergeTool implements MergeTool {
         try {
             Consumer<String> injector = failureInjectorForTests;
             if (injector != null) injector.accept("create");
+            if (MergeLayoutSettings.getInstance().getLayout() == MergeLayoutSettings.Layout.COLUMNS) {
+                // the native three-column viewer, with our layout button so that the way back is one click away
+                return new NativeColumnsViewer(context, (TextMergeRequest) request, nextTool(context, request).createComponent(context, request));
+            }
             return new StackedMergeViewer(context, (TextMergeRequest) request);
         }
         catch (ProcessCanceledException | VirtualMachineError e) {
@@ -45,8 +49,7 @@ public final class StackedMergeTool implements MergeTool {
 
     @Override
     public boolean canShow(@NotNull MergeContext context, @NotNull MergeRequest request) {
-        return request instanceof TextMergeRequest
-               && MergeLayoutSettings.getInstance().getLayout() == MergeLayoutSettings.Layout.STACKED;
+        return request instanceof TextMergeRequest;
     }
 
     private @NotNull MergeTool nextTool(@NotNull MergeContext context, @NotNull MergeRequest request) {

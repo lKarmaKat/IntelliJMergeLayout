@@ -20,7 +20,7 @@ touch "$MARKER"; printf '%s\n' "$MARKER" > .gitignore
 FILE=LongNamesCalculator.java
 
 # $1 = variant (base|left|right)
-NAMES=(short computeTotalAidForHouseholdWithMultipleDependentsAndSeasonalAdjustments x calculateMonthlyIncomeThresholdBeforeApplyingRegionalCapAndRounding applyCap
+NAMES=(tiny computeTotalAidForHouseholdWithMultipleDependentsAndSeasonalAdjustments x calculateMonthlyIncomeThresholdBeforeApplyingRegionalCapAndRounding applyCap
   determineEligibilityOfApplicantsLivingInSharedHousingWithRelatives ok validateThatTheDeclaredIncomeMatchesTheTaxAuthorityRecordsForTheYear
   roundAmountToTheNearestCentAccordingToTheCurrentLegalRoundingRules id mergeOverlappingBenefitPeriodsForTheSameBeneficiary finalizeAndArchive)
 

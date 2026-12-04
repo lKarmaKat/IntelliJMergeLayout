@@ -99,3 +99,12 @@ Si le calcul à trois voies échoue (fichier trop gros, erreur), on ne bascule *
 ## P9 — décisions de revue et mineurs restant ouverts (à revoir en phase 4)
 - Corrigé : suivi du changement de thème/schéma (redessin via `EditorColorsManager.TOPIC`), README sans promesse non mesurée, résultat de `verifyPlugin` consigné dans `docs/verify-plugin.md`, garde d'apostrophe dans le test du bundle.
 - Mineurs non traités, volontairement (valeur faible ou besoin d'un rendu réel) : mapper de scroll figé si le modèle est recréé (P4) ; fonction pure de formatage des puces et assertions plus strictes (P5) ; test de la page de réglages, ordre barre/titre/bande, icône sur la bande (P6) ; police 13 px fixe du marqueur de provenance, test d'édition manuelle après résolution (P7) ; boutons visibles « Apply non-conflicting », `DO_NOT_REQUEST_CONFIRMATION` (P8) ; noms accessibles des icônes de marge ; pluriel figé de `dialog.partial.message`.
+
+## Q-layout-switch : changer de disposition sans fermer la fenêtre (2026-12-04)
+
+- **Besoin** : un bouton identique dans notre vue et dans la vue native pour passer de l'une à l'autre sans fermer/rouvrir la fusion.
+- **Solution** : `MergeContextEx.reopenWithTool(MergeTool)` de la plateforme (la fenêtre de fusion détruit le viewer et rouvre la même requête dans l'outil donné). La classe est `@ApiStatus.Internal` : son usage est isolé dans `platform/MergeReopener` (NFR-6), seul endroit autorisé par `PlatformInternalsTest`.
+- **Repli** : si le contexte n'est pas un `MergeContextEx` (hôte inconnu), le bouton enregistre seulement le réglage, valable pour la prochaine fusion.
+- **Effet de bord assumé** : le nouveau viewer repart de la version de base, donc un Résultat déjà modifié est perdu. Une confirmation le dit avant de rouvrir.
+- **Conséquence** : `StackedMergeTool` prend désormais en charge toutes les requêtes texte. En disposition « Columns », il affiche le viewer natif enveloppé (`NativeColumnsViewer`), avec notre bouton ajouté à sa barre.
+- **Risque** : si une version future de la plateforme retire ou renomme cette méthode, `verifyPlugin` le signalera ; le bouton retomberait alors sur le repli.

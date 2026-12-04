@@ -87,6 +87,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     private JPanel resultPanel;
     private @Nullable ConflictBar conflictBar;
     private @Nullable TargetedView targeted;
+    private @Nullable CollapseView collapse;
     private @Nullable ScrollSynchronizer synchronizer;
     private @Nullable Disposable layers; // everything built from the current model: dropped when the diff is recomputed
     private @Nullable JPanel headerPanel;
@@ -224,12 +225,14 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
                                                  settings::getHighlightMode, this::changeHighlightMode, ToolbarActions::highlightLabel));
         TargetedToggle targetedToggle = new TargetedToggle();
         navigation.add(targetedToggle);
+        navigation.add(new CollapseToggle());
         navigation.add(ToolbarActions.syncScrollToggle(on -> {
             if (synchronizer != null) synchronizer.setUserEnabled(on);
         }));
         navigation.add(ToolbarActions.editorSettingsMenu(() -> List.of(leftEditor, resultEditor, rightEditor)));
         navigation.add(separator);
         navigation.add(BatchActions.mergeLayoutMenu(targetedToggle, new ShowAllToggle(), () -> { if (conflictBar != null) conflictBar.restyle(); }));
+        navigation.add(new com.karmakat.mergelayout.ui.LayoutSwitch(context, request, () -> root)); // the same button as in the native viewer
         components.toolbarActions = navigation;
         components.closeHandler = () -> confirmExit(true);
         try {
@@ -353,7 +356,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     /** Toolbar toggle: Left/Right show only the selected conflict (FR-7). The choice is remembered. */
     private final class TargetedToggle extends com.intellij.openapi.actionSystem.ToggleAction implements com.intellij.openapi.project.DumbAware {
         TargetedToggle() {
-            super(MergeLayoutBundle.message("action.targeted"), null, com.intellij.icons.AllIcons.Actions.Collapseall);
+            super(MergeLayoutBundle.message("action.targeted"), null, com.intellij.icons.AllIcons.General.Filter);
         }
 
         @Override
@@ -369,8 +372,43 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         @Override
         public void setSelected(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e, boolean state) {
             if (targeted == null) return;
+            // the conflict selected in the bar (it follows the caret in every pane) is the one to show, not the last one navigated to
+            ConflictBar bar = conflictBar;
+            MergeChange selected = bar == null ? null : bar.selected();
+            if (state && selected != null) showTargeted(selected);
             MergeLayoutSettings.getInstance().setTopMode(state ? MergeLayoutSettings.TopMode.TARGETED : MergeLayoutSettings.TopMode.FULL_FILE);
+            if (collapse != null) collapse.setSuspended(state); // one mode at a time owns the folds
             targeted.setEnabled(state);
+        }
+    }
+
+    /** Toolbar toggle, as in the native viewer: fold the code that is not near a change, in the three editors. */
+    private final class CollapseToggle extends com.intellij.openapi.actionSystem.ToggleAction implements com.intellij.openapi.project.DumbAware {
+        CollapseToggle() {
+            super(MergeLayoutBundle.message("action.collapse"), MergeLayoutBundle.message("action.collapse.description"),
+                  com.intellij.icons.AllIcons.Actions.Collapseall);
+        }
+
+        @Override
+        public @NotNull com.intellij.openapi.actionSystem.ActionUpdateThread getActionUpdateThread() {
+            return com.intellij.openapi.actionSystem.ActionUpdateThread.EDT;
+        }
+
+        @Override
+        public void update(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e) {
+            super.update(e);
+            e.getPresentation().setEnabled(!(targeted != null && targeted.isEnabled())); // the targeted view folds the editors itself
+        }
+
+        @Override
+        public boolean isSelected(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e) {
+            return MergeLayoutSettings.getInstance().isCollapseUnchanged();
+        }
+
+        @Override
+        public void setSelected(@NotNull com.intellij.openapi.actionSystem.AnActionEvent e, boolean state) {
+            MergeLayoutSettings.getInstance().setCollapseUnchanged(state);
+            if (collapse != null) collapse.setEnabled(state);
         }
     }
 
@@ -401,6 +439,11 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     @TestOnly
     @NotNull String statusTextForTests() {
         return statusLabel.getText();
+    }
+
+    @TestOnly
+    @Nullable CollapseView collapseViewForTests() {
+        return collapse;
     }
 
     @TestOnly
@@ -501,6 +544,11 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             view.setChangeSource(created::changes);
             view.setShowAll(MergeLayoutSettings.getInstance().isShowAllChanges());
             targeted = view;
+            CollapseView collapseView = new CollapseView(leftEditor, resultEditor, rightEditor, created::changes);
+            Disposer.register(layer, collapseView);
+            collapse = collapseView;
+            Runnable removeCollapseListener = created.addChangeListener(collapseView::refresh);
+            Disposer.register(layer, removeCollapseListener::run);
             bar.setOnReveal(this::showTargeted);
             Runnable removeTargetedListener = created.addChangeListener(() -> {
                 MergeChange shown = view.shown();
@@ -516,7 +564,13 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             resultPanel.revalidate();
             MergeChange first = bar.selected();
             if (first != null) view.show(first, bandText(bar, first));
-            if (MergeLayoutSettings.getInstance().getTopMode() == MergeLayoutSettings.TopMode.TARGETED) view.setEnabled(true);
+            if (MergeLayoutSettings.getInstance().getTopMode() == MergeLayoutSettings.TopMode.TARGETED) {
+                collapseView.setSuspended(true);
+                view.setEnabled(true);
+            }
+            else {
+                collapseView.setEnabled(MergeLayoutSettings.getInstance().isCollapseUnchanged());
+            }
             model = created;
         }
         catch (Throwable t) {
@@ -588,6 +642,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         decorators = null;
         conflictBar = null;
         targeted = null;
+        collapse = null;
         synchronizer = null;
         applyAction.setEnabled(false);
         statusLabel.setText("");

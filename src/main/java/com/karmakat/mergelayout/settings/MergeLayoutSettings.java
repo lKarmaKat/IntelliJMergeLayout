@@ -69,6 +69,8 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
         public HighlightMode highlightMode = HighlightMode.BY_WORD;
         /** Left and Right scroll together. */
         public boolean syncScroll = true;
+        /** Fold the code that is not near a change, in the three editors. */
+        public boolean collapseUnchanged = false;
         public boolean showWhitespaces = false;
         public boolean showLineNumbers = true;
         public boolean showIndentGuides = false;
@@ -135,6 +137,14 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
 
     public void setHighlightMode(@NotNull HighlightMode value) {
         state.highlightMode = value;
+    }
+
+    public boolean isCollapseUnchanged() {
+        return state.collapseUnchanged;
+    }
+
+    public void setCollapseUnchanged(boolean value) {
+        state.collapseUnchanged = value;
     }
 
     public boolean isSyncScroll() {

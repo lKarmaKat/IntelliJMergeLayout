@@ -49,17 +49,14 @@ final class BatchActions {
     }
 
     /**
-     * The "Merge Layout" drop-down: everything that belongs to this plugin and not to the native toolbar (layout of the
-     * next merge, display mode, conflict pastille style). {@code targeted} and {@code showAll} are the viewer's own toggles.
+     * The "Merge Layout" drop-down: everything that belongs to this plugin and not to the native toolbar (display
+     * mode, conflict pastille style). {@code targeted} and {@code showAll} are the viewer's own toggles.
      */
     static @NotNull AnAction mergeLayoutMenu(@NotNull AnAction targeted, @NotNull AnAction showAll, @NotNull Runnable onChipChange) {
         return new MenuButton("action.mergelayout", "action.mergelayout.description") {
             @Override
             DefaultActionGroup content() {
                 DefaultActionGroup group = new DefaultActionGroup();
-                group.add(new Separator(MergeLayoutBundle.message("menu.section.layout")));
-                group.add(new LayoutChoice("settings.layout.stacked", MergeLayoutSettings.Layout.STACKED));
-                group.add(new LayoutChoice("settings.layout.columns", MergeLayoutSettings.Layout.COLUMNS));
                 group.add(new Separator(MergeLayoutBundle.message("menu.section.view")));
                 group.add(targeted);
                 group.add(showAll);
@@ -129,30 +126,6 @@ final class BatchActions {
             if (!state) return;
             MergeLayoutSettings.getInstance().setChipStyle(style);
             onChange.run();
-        }
-    }
-
-    private static final class LayoutChoice extends ToggleAction implements DumbAware {
-        private final MergeLayoutSettings.Layout layout;
-
-        LayoutChoice(@NotNull String key, @NotNull MergeLayoutSettings.Layout layout) {
-            super(MergeLayoutBundle.message(key));
-            this.layout = layout;
-        }
-
-        @Override
-        public @NotNull ActionUpdateThread getActionUpdateThread() {
-            return ActionUpdateThread.BGT;
-        }
-
-        @Override
-        public boolean isSelected(@NotNull AnActionEvent e) {
-            return MergeLayoutSettings.getInstance().getLayout() == layout;
-        }
-
-        @Override
-        public void setSelected(@NotNull AnActionEvent e, boolean state) {
-            if (state) MergeLayoutSettings.getInstance().setLayout(layout);
         }
     }
 

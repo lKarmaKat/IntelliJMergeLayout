@@ -222,7 +222,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
             @Override public void requestFocusInWindow() { }
         };
         MergeLayoutSettings.getInstance().setLayout(MergeLayoutSettings.Layout.COLUMNS);
-        assertFalse(new StackedMergeTool().canShow(ctx, request));
+        assertTrue("it shows the native viewer, with the layout button, in the Columns layout", new StackedMergeTool().canShow(ctx, request));
         MergeLayoutSettings.getInstance().setLayout(MergeLayoutSettings.Layout.STACKED);
         assertTrue(new StackedMergeTool().canShow(ctx, request));
     }
@@ -412,7 +412,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
         var actions = lastToolbar.toolbarActions;
-        assertEquals("previous, next, | compare | label + 3 apply, wand | ignore, highlight, collapse, sync, editor gear | Merge Layout", 17, actions.size());
+        assertEquals("previous, next, | compare | label + 3 apply, wand | ignore, highlight, collapse, sync, editor gear | Merge Layout", 19, actions.size());
         var previous = actions.get(0);
         var next = actions.get(1);
         var changes = viewer.model().openChanges();
@@ -687,14 +687,12 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
     public void testGearMenuLayoutEntryWritesTheSetting() throws Exception {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
-        var menu = (BatchActions.MenuButton) lastToolbar.toolbarActions.get(16);
-        var children = menu.content().getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance());
-        var columns = (com.intellij.openapi.actionSystem.ToggleAction) children[2]; // after the section title and "Stacked"
-        var e = com.intellij.testFramework.TestActionEvent.createTestEvent(columns);
-        columns.setSelected(e, true);
+        var button = (com.intellij.openapi.actionSystem.ToggleAction) lastToolbar.toolbarActions.get(18);
+        var e = com.intellij.testFramework.TestActionEvent.createTestEvent(button);
+        assertTrue("pressed in the stacked layout", button.isSelected(e));
+        button.setSelected(e, false); // the test host cannot reopen the window: the choice applies to the next merge
         assertEquals(MergeLayoutSettings.Layout.COLUMNS, MergeLayoutSettings.getInstance().getLayout());
-        assertTrue(columns.isSelected(e));
-        assertFalse(((com.intellij.openapi.actionSystem.ToggleAction) children[1]).isSelected(e));
+        assertFalse(button.isSelected(e));
     }
 
     public void testUndoRedoKeepTheModelCoherentWithTheDocument() throws Exception {
@@ -810,7 +808,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
     public void testSyncScrollToggleWritesTheSetting() throws Exception {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
-        var toggle = (com.intellij.openapi.actionSystem.ToggleAction) lastToolbar.toolbarActions.get(13);
+        var toggle = (com.intellij.openapi.actionSystem.ToggleAction) lastToolbar.toolbarActions.get(14);
         var e = com.intellij.testFramework.TestActionEvent.createTestEvent(toggle);
         assertTrue("on by default", toggle.isSelected(e));
         toggle.setSelected(e, false);
@@ -822,7 +820,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
     public void testEditorSettingsMenuReachesTheThreeEditors() throws Exception {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
-        var gear = (com.intellij.openapi.actionSystem.DefaultActionGroup) lastToolbar.toolbarActions.get(14);
+        var gear = (com.intellij.openapi.actionSystem.DefaultActionGroup) lastToolbar.toolbarActions.get(15);
         var whitespaces = (com.intellij.openapi.actionSystem.ToggleAction) gear.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance())[0];
         whitespaces.setSelected(com.intellij.testFramework.TestActionEvent.createTestEvent(whitespaces), true);
         for (var editor : List.of(viewer.leftEditor(), viewer.resultEditor(), viewer.rightEditor())) {
@@ -854,5 +852,43 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         choose(choices(10)[0]);
         waitForModel(viewer);
         assertEquals(1, viewer.model().changes().size());
+    }
+
+    public void testTargetedToggleShowsTheConflictSelectedInThePaneNotTheLastNavigatedOne() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        var conflicts = viewer.model().openConflicts();
+        // the user clicks in Left, inside the last conflict; the bar follows
+        viewer.leftEditor().getCaretModel().moveToLogicalPosition(new com.intellij.openapi.editor.LogicalPosition(conflicts.get(2).left().start(), 0));
+        var toggle = (com.intellij.openapi.actionSystem.ToggleAction) lastToolbar.toolbarActions.get(12);
+        toggle.setSelected(com.intellij.testFramework.TestActionEvent.createTestEvent(toggle), true);
+        assertSame(conflicts.get(2), viewer.targetedViewForTests().shown());
+    }
+
+    public void testCollapseToggleFoldsTheCodeFarFromAnyChange() throws Exception {
+        StringBuilder base = new StringBuilder();
+        for (int i = 1; i <= 60; i++) base.append("line").append(i).append("\n");
+        String left = base.toString().replace("line5\n", "line5 left\n");
+        String right = base.toString().replace("line55\n", "line55 right\n");
+        StackedMergeViewer viewer = (StackedMergeViewer) open(left, base.toString(), right);
+        waitForModel(viewer);
+        var toggle = (com.intellij.openapi.actionSystem.ToggleAction) lastToolbar.toolbarActions.get(13);
+        var e = com.intellij.testFramework.TestActionEvent.createTestEvent(toggle);
+        assertEquals("nothing folded before", 0, viewer.collapseViewForTests().foldCountForTests());
+        toggle.setSelected(e, true);
+        assertTrue("the lines between the two changes are folded away", viewer.collapseViewForTests().foldCountForTests() > 0);
+        assertTrue(viewer.leftEditor().getFoldingModel().isOffsetCollapsed(viewer.leftEditor().getDocument().getLineStartOffset(30)));
+        toggle.setSelected(e, false);
+        assertEquals(0, viewer.collapseViewForTests().foldCountForTests());
+    }
+
+    public void testColumnsLayoutShowsTheNativeViewerWithOurLayoutButton() throws Exception {
+        MergeLayoutSettings.getInstance().setLayout(MergeLayoutSettings.Layout.COLUMNS);
+        MergeTool.MergeViewer viewer = open();
+        assertEquals("NativeColumnsViewer", viewer.getClass().getSimpleName());
+        var last = lastToolbar.toolbarActions.get(lastToolbar.toolbarActions.size() - 1);
+        assertTrue("the same button as in our viewer", last instanceof com.karmakat.mergelayout.ui.LayoutSwitch);
+        var toggle = (com.intellij.openapi.actionSystem.ToggleAction) last;
+        assertFalse("not pressed: the layout is not stacked", toggle.isSelected(com.intellij.testFramework.TestActionEvent.createTestEvent(toggle)));
     }
 }

@@ -14,6 +14,10 @@ final class SymbolFinder {
     private SymbolFinder() {
     }
 
+    private static boolean usable(@Nullable String name) {
+        return name != null && !name.isBlank() && !name.startsWith("<");
+    }
+
     static @Nullable String symbolAt(@Nullable Project project, @NotNull Document document, int line) {
         if (project == null || project.isDisposed()) return null;
         try {
@@ -24,7 +28,8 @@ final class SymbolFinder {
             int offset = document.getLineStartOffset(Math.min(line, document.getLineCount() - 1));
             PsiElement element = file.findElementAt(offset);
             for (PsiElement e = element; e != null && !(e instanceof PsiFile); e = e.getParent()) {
-                if (e instanceof PsiNameIdentifierOwner owner && owner.getName() != null) return owner.getName();
+                // a declaration the parser could not name ("<unnamed>", e.g. a reserved word) is skipped: the variable or the class around it is shown
+                if (e instanceof PsiNameIdentifierOwner owner && usable(owner.getName())) return owner.getName();
             }
         }
         catch (RuntimeException ex) {
