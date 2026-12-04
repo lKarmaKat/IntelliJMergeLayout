@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><title>Maquette : barre d'outils complète</title>
+<style>
+body{margin:0;font:13px/1.4 system-ui,sans-serif;background:#888;padding:16px}
+h1{font-size:16px;margin:0 0 12px;color:#fff}
+.theme{padding:14px;margin-bottom:18px;border-radius:6px}
+.light{--bg:#f7f8fa;--fg:#222;--mut:#6c707e;--bd:#c9ccd6;--hov:#dfe1e5;--acc:#3574f0;--accbg:#d4e2ff;--pop:#fff;--sh:0 4px 14px #0003;--note:#fff}
+.dark{--bg:#2b2d30;--fg:#dfe1e5;--mut:#868a91;--bd:#4e5157;--hov:#393b40;--acc:#548af7;--accbg:#2e436e;--pop:#2b2d30;--sh:0 4px 14px #0008;--note:#1e1f22}
+.theme{background:var(--note);color:var(--fg)}
+.bar{display:flex;align-items:center;gap:4px;background:var(--bg);border:1px solid var(--bd);border-radius:4px;padding:4px 8px;flex-wrap:wrap}
+.b{min-width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:4px;padding:0 5px;color:var(--fg);white-space:nowrap}
+.b:hover,.b.on{background:var(--hov)}
+.b.tog{background:var(--accbg);outline:1px solid var(--acc)}
+.sep{width:1px;height:18px;background:var(--bd);margin:0 4px}
+.combo{border:1px solid var(--bd);border-radius:4px;height:24px;display:inline-flex;align-items:center;padding:0 8px;gap:6px}
+.lbl{color:var(--mut);font-size:12px}
+.sp{flex:1}
+.status{color:var(--mut)}
+.num{position:relative;margin:0 0 4px;color:var(--mut);font-size:11px}
+.row{display:flex;gap:26px;align-items:flex-start;margin-top:10px}
+.menu{background:var(--pop);border:1px solid var(--bd);box-shadow:var(--sh);border-radius:6px;padding:4px 0;min-width:300px}
+.menu div{padding:4px 14px;display:flex;gap:8px;align-items:center}
+.menu .h{color:var(--mut);font-size:11px;text-transform:uppercase;padding-top:8px}
+.menu .chk::before{content:"✓";color:var(--acc);width:12px}
+.menu .no::before{content:"";width:12px}
+.menu .rad::before{content:"●";color:var(--acc);width:12px;font-size:9px}
+.menu .rad.off::before{color:transparent}
+.cap{font-size:12px;color:var(--mut);margin-top:3px}
+</style></head><body>
+<h1>Barre d'outils complète : proposition, thème clair et thème sombre</h1>
+
+<script>
+const tpl = (cls,title) => `
+<div class="theme ${cls}"><b>${title}</b>
+<div class="num">Barre en haut de la fenêtre de merge (1 = comme le natif, 2 = à nous)</div>
+<div class="bar">
+  <span class="b" title="1 Différence précédente">↑</span><span class="b" title="1 Suivante">↓</span>
+  <span class="sep"></span>
+  <span class="b" title="1 Comparer les contenus (menu)">⇄▾</span>
+  <span class="sep"></span>
+  <span class="lbl">Apply non-conflicting :</span>
+  <span class="b" title="1 depuis la gauche">»</span><span class="b" title="1 tous">⇉</span><span class="b" title="1 depuis la droite">«</span>
+  <span class="b" title="1 résoudre les conflits simples">✨</span>
+  <span class="sep"></span>
+  <span class="combo">Do not ignore ▾</span><span class="combo">Highlight words ▾</span>
+  <span class="b" title="1 Plier le code inchangé">⇕</span>
+  <span class="b tog" title="1 Synchroniser le défilement (activé)">⇅</span>
+  <span class="b" title="1 Réglages de l'éditeur (menu)">⚙▾</span>
+  <span class="sep"></span>
+  <span class="b" title="2 Menu Merge Layout : tout ce qui est à nous">Merge Layout ▾</span>
+  <span class="sp"></span><span class="status">1 change. 12 conflicts.</span>
+</div>
+<div class="row">
+  <div><div class="menu">
+    <div class="h">Comparer les contenus</div>
+    <div class="no">Left ↔ Result</div><div class="no">Result ↔ Right</div><div class="no">Left ↔ Right</div>
+    <div class="no">Left ↔ Base</div><div class="no">Result ↔ Base</div><div class="no">Right ↔ Base</div>
+  </div><div class="cap">Menu « ⇄ » (comme le natif)</div></div>
+  <div><div class="menu">
+    <div class="h">Disposition</div>
+    <div class="rad">Stacked : Left et Right en haut, Result en dessous</div><div class="rad off">Columns : merge natif en trois colonnes</div>
+    <div class="h">Affichage</div>
+    <div class="chk">Afficher seulement le conflit sélectionné (mode ciblé)</div>
+    <div class="chk">Garder tous les changements visibles</div>
+    <div class="h">Pastille de conflit</div>
+    <div class="rad off">Nom complet</div><div class="rad">Nom tronqué</div><div class="rad off">Numéro seul</div>
+  </div><div class="cap">Menu « Merge Layout ▾ » : tout ce qui est propre à notre outil</div></div>
+  <div><div class="menu">
+    <div class="h">Réglages de l'éditeur (⚙)</div>
+    <div class="chk">Afficher les espaces</div><div class="no">Numéros de ligne</div><div class="no">Lignes d'indentation</div><div class="no">Retour à la ligne automatique</div>
+    <div class="cap" style="padding:2px 14px">liste exacte à confirmer dans les sources</div>
+  </div><div class="cap">Menu « ⚙ » (comme le natif)</div></div>
+</div></div>`;
+document.write(tpl('light','Thème clair')+tpl('dark','Thème sombre'));
+</script>
+<p style="color:#fff">Survol : les éléments marqués « 1 » existent dans la barre native ; « 2 » regroupe nos réglages dans un seul menu pour libérer l'engrenage. Le bouton ⇅ est montré activé.</p>
+</body></html>
