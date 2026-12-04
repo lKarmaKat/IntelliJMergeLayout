@@ -108,3 +108,5 @@ Si le calcul à trois voies échoue (fichier trop gros, erreur), on ne bascule *
 - **Effet de bord assumé** : le nouveau viewer repart de la version de base, donc un Résultat déjà modifié est perdu. Une confirmation le dit avant de rouvrir.
 - **Conséquence** : `StackedMergeTool` prend désormais en charge toutes les requêtes texte. En disposition « Columns », il affiche le viewer natif enveloppé (`NativeColumnsViewer`), avec notre bouton ajouté à sa barre.
 - **Risque** : si une version future de la plateforme retire ou renomme cette méthode, `verifyPlugin` le signalera ; le bouton retomberait alors sur le repli.
+
+- **Décision (2026-12-04, utilisateur)** : le bouton de disposition est conservé pour l'instant, car il est pratique pour le développement. À reconsidérer avant toute publication (risque Marketplace) ; `verifyPlugin` échoue tant que l'usage interne n'est pas toléré dans `build.gradle`, ce qui n'a pas été fait (refusé sans accord explicite).

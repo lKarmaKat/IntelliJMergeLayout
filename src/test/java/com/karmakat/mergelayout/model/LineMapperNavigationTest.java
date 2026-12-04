@@ -40,6 +40,34 @@ public class LineMapperNavigationTest extends TestCase {
         assertEquals(7, m2l.map(5));
     }
 
+    public void testTheShorterBlockStandsStillWhileTheLongerOneScrollsBy() {
+        // left: 15 lines (5..20) against right: 2 lines (5..7) -- the right side must not move back and forth
+        java.util.List<String> base = new java.util.ArrayList<>();
+        java.util.List<String> left = new java.util.ArrayList<>();
+        java.util.List<String> right = new java.util.ArrayList<>();
+        for (int i = 0; i < 5; i++) { base.add("c" + i); left.add("c" + i); right.add("c" + i); }
+        for (int i = 0; i < 5; i++) base.add("b" + i);
+        for (int i = 0; i < 15; i++) left.add("L" + i);
+        for (int i = 0; i < 2; i++) right.add("R" + i);
+        for (int i = 0; i < 20; i++) { base.add("t" + i); left.add("t" + i); right.add("t" + i); }
+        MergeModel m = new MergeModel(left, base, right,
+                java.util.List.of(new RawFragment(new LineRange(5, 20), new LineRange(5, 10), new LineRange(5, 7))),
+                new InMemoryResultText(String.join(Character.toString((char) 10), base)));
+        LineMapper l2r = new LineMapper(m.changes(), Side.LEFT);
+        int previous = -1;
+        for (int line = 0; line < 40; line++) {
+            int mapped = l2r.map(line);
+            assertTrue("never goes up when the line goes down (line " + line + ")", mapped >= previous);
+            previous = mapped;
+        }
+        assertEquals(5, l2r.map(5));
+        assertEquals(6, l2r.map(6));
+        assertEquals("then the short block stands still", 7, l2r.map(7));
+        assertEquals(7, l2r.map(19));
+        assertEquals("and the lines after the block face each other again", 7, l2r.map(20));
+        assertEquals(8, l2r.map(21));
+    }
+
     public void testNavigationFollowsResultLines() {
         MergeModel m = model();
         MergeChange first = m.changes().get(0);

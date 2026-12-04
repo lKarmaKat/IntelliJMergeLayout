@@ -2,6 +2,7 @@ package com.karmakat.mergelayout.viewer;
 
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.editor.LogicalPosition;
+import com.intellij.openapi.editor.VisualPosition;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.event.VisibleAreaEvent;
 import com.intellij.openapi.editor.event.VisibleAreaListener;
@@ -12,7 +13,6 @@ import com.karmakat.mergelayout.model.MergeChange;
 import com.karmakat.mergelayout.model.MergeModel;
 import org.jetbrains.annotations.NotNull;
 
-import java.awt.Point;
 import java.util.function.Function;
 
 /**
@@ -82,27 +82,39 @@ final class ScrollSynchronizer {
             syncing = true;
             try {
                 EditorEx source = editors[from];
-                int y = e.getNewRectangle().y;
-                int line = source.xyToLogicalPosition(new Point(0, y)).line;
-                int lineY = source.logicalPositionToXY(new LogicalPosition(line, 0)).y;
+                // The line a third of the way down the pane is the one kept facing its counterpart (as in the native viewer)
+                // and the position between two lines moves the other pane smoothly: no jump, no back-and-forth.
+                int anchorY = e.getNewRectangle().y + e.getNewRectangle().height / 3;
+                int visual = source.yToVisualLine(anchorY);
+                int line = source.visualToLogicalPosition(new VisualPosition(visual, 0)).line;
+                int nextLine = Math.max(line, source.visualToLogicalPosition(new VisualPosition(visual + 1, 0)).line);
+                double fraction = Math.max(0, Math.min(1, (anchorY - source.visualLineToY(visual)) / (double) Math.max(1, source.getLineHeight())));
                 for (int to = 0; to < editors.length; to++) {
                     if (to == from) continue;
                     EditorEx target = editors[to];
-                    int mapped = mapper(from, to).map(line);
-                    int targetLines = Math.max(1, target.getDocument().getLineCount());
-                    int targetY = target.logicalPositionToXY(new LogicalPosition(Math.min(mapped, targetLines - 1), 0)).y + (y - lineY);
-                    target.getScrollingModel().disableAnimation();
+                    LineMapper mapper = mapper(from, to);
+                    int y1 = lineY(target, mapper.map(line));
+                    int y2 = lineY(target, mapper.map(nextLine));
+                    int top = Math.max(0, y1 + (int) Math.round((y2 - y1) * fraction) - target.getScrollingModel().getVisibleArea().height / 3);
+                    var scrolling = target.getScrollingModel();
+                    if (top == scrolling.getVerticalScrollOffset()) continue;
+                    scrolling.disableAnimation();
                     try {
-                        target.getScrollingModel().scrollVertically(Math.max(0, targetY));
+                        scrolling.scrollVertically(top);
                     }
                     finally {
-                        target.getScrollingModel().enableAnimation();
+                        scrolling.enableAnimation();
                     }
                 }
             }
             finally {
                 syncing = false;
             }
+        }
+
+        private int lineY(@NotNull EditorEx editor, int line) {
+            int lines = Math.max(1, editor.getDocument().getLineCount());
+            return editor.logicalPositionToXY(new LogicalPosition(Math.min(line, lines - 1), 0)).y;
         }
     }
 }

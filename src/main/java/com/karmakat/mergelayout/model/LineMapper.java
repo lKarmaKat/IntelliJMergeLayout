@@ -39,16 +39,22 @@ public final class LineMapper {
         }
     }
 
-    /** The line of the other side that faces {@code line} (never negative). */
+    /**
+     * The line of the other side that faces {@code line} (never negative), as the native viewer does: inside a change the
+     * other side follows line by line from the start of its own block and then stays on its last line (so the shorter
+     * block stands still while the longer one scrolls by); past the change the constant offset applies again. The result
+     * never goes down when {@code line} goes up.
+     */
     public int map(int line) {
         int previousFromEnd = 0;
         int previousToEnd = 0;
         for (int i = 0; i < count; i++) {
             if (line < fromStart[i]) break;
-            if (line < fromEnd[i]) {
-                int fromLen = fromEnd[i] - fromStart[i];
-                int toLen = toEnd[i] - toStart[i];
-                return toStart[i] + (fromLen == 0 ? 0 : (int) ((long) (line - fromStart[i]) * toLen / fromLen));
+            if (fromStart[i] == fromEnd[i]) { // nothing on this side: the line after the gap faces the end of the other block
+                if (line == fromStart[i]) return toEnd[i];
+            }
+            else if (line < fromEnd[i]) {
+                return Math.min(toStart[i] + (line - fromStart[i]), toEnd[i]);
             }
             previousFromEnd = fromEnd[i];
             previousToEnd = toEnd[i];
