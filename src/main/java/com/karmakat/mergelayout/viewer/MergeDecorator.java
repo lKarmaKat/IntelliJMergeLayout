@@ -195,7 +195,7 @@ final class MergeDecorator implements Disposable {
         int lineCount = Math.max(1, document.getLineCount());
         int line = Math.min(range.start(), lineCount - 1);
         int offset = document.getTextLength() == 0 ? 0 : document.getLineStartOffset(line);
-        Icon accept = side == Side.LEFT ? AllIcons.Diff.ArrowRightDown : AllIcons.Diff.ArrowLeftDown;
+        Icon accept = side == Side.LEFT ? AllIcons.Diff.ArrowRight : AllIcons.Diff.Arrow; // flat, as in the native viewer
         String acceptTip = MergeLayoutBundle.message(side == Side.LEFT ? "tooltip.accept.left" : "tooltip.accept.right");
         addIcon(editor, offset, new IconRenderer(accept, acceptTip, () -> model.accept(change, side)));
         if (withIgnore) addIcon(editor, offset, new IconRenderer(AllIcons.Diff.Remove, MergeLayoutBundle.message("tooltip.ignore"), () -> model.ignore(change)));

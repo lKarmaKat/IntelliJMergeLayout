@@ -7,7 +7,7 @@ import java.util.List;
 /**
  * Maps a line of Left to the matching line of Right (and back) for synchronised scrolling. Outside the change zones
  * the two sides differ by a constant offset; inside a zone the position is interpolated between the zone's edges.
- * Built from the fixed Left/Right ranges of the changes, so it does not move when the Result is edited.
+ * Built from the ranges of the changes at that moment: a mapper that involves the Result must be rebuilt after the Result changed.
  */
 public final class LineMapper {
     private final int[] fromStart;
@@ -17,6 +17,12 @@ public final class LineMapper {
     private final int count;
 
     public LineMapper(@NotNull List<MergeChange> changes, @NotNull Side from) {
+        this(changes, from == Side.LEFT ? MergeChange::left : MergeChange::right, from == Side.LEFT ? MergeChange::right : MergeChange::left);
+    }
+
+    /** Maps the lines selected by {@code from} (for instance the Result's) to the matching ones selected by {@code to}. */
+    public LineMapper(@NotNull List<MergeChange> changes, @NotNull java.util.function.Function<MergeChange, LineRange> from,
+                      @NotNull java.util.function.Function<MergeChange, LineRange> to) {
         count = changes.size();
         fromStart = new int[count];
         fromEnd = new int[count];
@@ -24,8 +30,8 @@ public final class LineMapper {
         toEnd = new int[count];
         for (int i = 0; i < count; i++) {
             MergeChange c = changes.get(i);
-            LineRange f = from == Side.LEFT ? c.left() : c.right();
-            LineRange t = from == Side.LEFT ? c.right() : c.left();
+            LineRange f = from.apply(c);
+            LineRange t = to.apply(c);
             fromStart[i] = f.start();
             fromEnd[i] = f.end();
             toStart[i] = t.start();

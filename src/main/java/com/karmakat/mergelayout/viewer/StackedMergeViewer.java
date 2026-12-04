@@ -532,7 +532,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             MergeDecorator decorator = new MergeDecorator(created, leftEditor, resultEditor, rightEditor);
             Disposer.register(layer, decorator);
             decorators = decorator;
-            ScrollSynchronizer synchronizer = new ScrollSynchronizer(created, leftEditor, rightEditor, layer);
+            ScrollSynchronizer synchronizer = new ScrollSynchronizer(created, leftEditor, resultEditor, rightEditor, layer);
             synchronizer.setUserEnabled(MergeLayoutSettings.getInstance().isSyncScroll());
             this.synchronizer = synchronizer;
             ConflictBar bar = new ConflictBar(created, project, leftEditor, resultEditor, rightEditor);

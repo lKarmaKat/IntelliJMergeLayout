@@ -56,7 +56,6 @@ final class TargetedView implements Disposable {
     void setEnabled(boolean value) {
         if (enabled == value) return;
         enabled = value;
-        synchronizer.setActive(!value);
         refresh();
     }
 
@@ -108,9 +107,16 @@ final class TargetedView implements Disposable {
         if (!enabled || shown == null) return;
         fold(left, false);
         fold(right, true);
-        scrollTopToBottom(left, shown.left());
-        scrollTopToBottom(right, shown.right());
-        anchorResult(shown.result());
+        // each pane is placed by hand below: the scroll synchroniser must not move the others meanwhile (it works again afterwards)
+        synchronizer.setActive(false);
+        try {
+            scrollTopToBottom(left, shown.left());
+            scrollTopToBottom(right, shown.right());
+            anchorResult(shown.result());
+        }
+        finally {
+            synchronizer.setActive(true);
+        }
     }
 
     private void fold(@NotNull EditorEx editor, boolean rightSide) {
@@ -132,7 +138,11 @@ final class TargetedView implements Disposable {
     private static void scrollTopToBottom(@NotNull EditorEx editor, @NotNull LineRange zone) {
         int lines = Math.max(1, editor.getDocument().getLineCount());
         editor.getCaretModel().moveToLogicalPosition(new LogicalPosition(Math.min(zone.start(), lines - 1), 0));
-        scrollNoAnimation(editor, () -> editor.getScrollingModel().scrollVertically(Integer.MAX_VALUE / 4));
+        // the bottom of the conflict's context sits at the bottom of the pane (other conflicts may follow it when they all stay visible)
+        int lastLine = Math.min(Math.max(zone.end(), zone.start() + 1) + ContextWindow.DEFAULT_CONTEXT, lines) - 1;
+        int bottom = editor.logicalPositionToXY(new LogicalPosition(lastLine, 0)).y + editor.getLineHeight();
+        int height = editor.getScrollingModel().getVisibleArea().height;
+        scrollNoAnimation(editor, () -> editor.getScrollingModel().scrollVertically(Math.max(0, bottom - height)));
     }
 
     private void anchorResult(@NotNull LineRange zone) {

@@ -29,6 +29,17 @@ public class LineMapperNavigationTest extends TestCase {
         assertEquals(7, r2l.map(5)); // "f"
     }
 
+    public void testMapsBetweenLeftAndTheResultAndBack() {
+        MergeModel m = model(); // the Result starts as the base
+        LineMapper l2m = new LineMapper(m.changes(), MergeChange::left, MergeChange::result);
+        assertEquals(0, l2m.map(0));
+        assertEquals(1, l2m.map(3)); // left "b" faces result "b"
+        assertEquals(5, l2m.map(7)); // "f"
+        LineMapper m2l = new LineMapper(m.changes(), MergeChange::result, MergeChange::left);
+        assertEquals(3, m2l.map(1));
+        assertEquals(7, m2l.map(5));
+    }
+
     public void testNavigationFollowsResultLines() {
         MergeModel m = model();
         MergeChange first = m.changes().get(0);

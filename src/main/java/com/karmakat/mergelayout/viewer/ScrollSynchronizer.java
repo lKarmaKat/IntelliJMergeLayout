@@ -5,19 +5,28 @@ import com.intellij.openapi.editor.LogicalPosition;
 import com.intellij.openapi.editor.ex.EditorEx;
 import com.intellij.openapi.editor.event.VisibleAreaEvent;
 import com.intellij.openapi.editor.event.VisibleAreaListener;
+import com.intellij.openapi.util.Disposer;
 import com.karmakat.mergelayout.model.LineMapper;
+import com.karmakat.mergelayout.model.LineRange;
+import com.karmakat.mergelayout.model.MergeChange;
 import com.karmakat.mergelayout.model.MergeModel;
-import com.karmakat.mergelayout.model.Side;
 import org.jetbrains.annotations.NotNull;
 
 import java.awt.Point;
+import java.util.function.Function;
 
-/** Keeps Left and Right scrolled to facing lines, taking added/removed lines into account (FR-3). The Result scrolls on its own. */
+/**
+ * Keeps Left, Result and Right scrolled to facing lines, taking added/removed lines into account (FR-3): scrolling any of the
+ * three moves the other two. The mappers are rebuilt when the model changes (resolving a conflict moves the Result's lines).
+ */
 final class ScrollSynchronizer {
-    private final EditorEx left;
-    private final EditorEx right;
-    private final LineMapper leftToRight;
-    private final LineMapper rightToLeft;
+    private static final int LEFT = 0;
+    private static final int RESULT = 1;
+    private static final int RIGHT = 2;
+
+    private final MergeModel model;
+    private final EditorEx[] editors;
+    private LineMapper[][] mappers;
     private boolean syncing;
     private boolean active = true;
     private boolean userEnabled = true;
@@ -32,24 +41,39 @@ final class ScrollSynchronizer {
         userEnabled = value;
     }
 
-    ScrollSynchronizer(@NotNull MergeModel model, @NotNull EditorEx left, @NotNull EditorEx right, @NotNull Disposable parent) {
-        this.left = left;
-        this.right = right;
-        leftToRight = new LineMapper(model.changes(), Side.LEFT);
-        rightToLeft = new LineMapper(model.changes(), Side.RIGHT);
-        left.getScrollingModel().addVisibleAreaListener(new Follow(left, right, leftToRight), parent);
-        right.getScrollingModel().addVisibleAreaListener(new Follow(right, left, rightToLeft), parent);
+    ScrollSynchronizer(@NotNull MergeModel model, @NotNull EditorEx left, @NotNull EditorEx result, @NotNull EditorEx right,
+                       @NotNull Disposable parent) {
+        this.model = model;
+        this.editors = new EditorEx[]{left, result, right};
+        for (int i = 0; i < editors.length; i++) {
+            editors[i].getScrollingModel().addVisibleAreaListener(new Follow(i), parent);
+        }
+        Runnable removeListener = model.addChangeListener(() -> mappers = null);
+        Disposer.register(parent, removeListener::run);
+    }
+
+    @SuppressWarnings("unchecked")
+    private @NotNull LineMapper mapper(int from, int to) {
+        if (mappers == null) {
+            Function<MergeChange, LineRange>[] ranges = new Function[]{
+                    (Function<MergeChange, LineRange>) MergeChange::left,
+                    (Function<MergeChange, LineRange>) MergeChange::result,
+                    (Function<MergeChange, LineRange>) MergeChange::right};
+            mappers = new LineMapper[3][3];
+            for (int i = 0; i < 3; i++) {
+                for (int j = 0; j < 3; j++) {
+                    if (i != j) mappers[i][j] = new LineMapper(model.changes(), ranges[i], ranges[j]);
+                }
+            }
+        }
+        return mappers[from][to];
     }
 
     private final class Follow implements VisibleAreaListener {
-        private final EditorEx source;
-        private final EditorEx target;
-        private final LineMapper mapper;
+        private final int from;
 
-        Follow(EditorEx source, EditorEx target, LineMapper mapper) {
-            this.source = source;
-            this.target = target;
-            this.mapper = mapper;
+        Follow(int from) {
+            this.from = from;
         }
 
         @Override
@@ -57,18 +81,23 @@ final class ScrollSynchronizer {
             if (!active || !userEnabled || syncing || e.getOldRectangle() == null || e.getOldRectangle().y == e.getNewRectangle().y) return;
             syncing = true;
             try {
+                EditorEx source = editors[from];
                 int y = e.getNewRectangle().y;
                 int line = source.xyToLogicalPosition(new Point(0, y)).line;
                 int lineY = source.logicalPositionToXY(new LogicalPosition(line, 0)).y;
-                int mapped = mapper.map(line);
-                int targetLines = Math.max(1, target.getDocument().getLineCount());
-                int targetY = target.logicalPositionToXY(new LogicalPosition(Math.min(mapped, targetLines - 1), 0)).y + (y - lineY);
-                target.getScrollingModel().disableAnimation();
-                try {
-                    target.getScrollingModel().scrollVertically(Math.max(0, targetY));
-                }
-                finally {
-                    target.getScrollingModel().enableAnimation();
+                for (int to = 0; to < editors.length; to++) {
+                    if (to == from) continue;
+                    EditorEx target = editors[to];
+                    int mapped = mapper(from, to).map(line);
+                    int targetLines = Math.max(1, target.getDocument().getLineCount());
+                    int targetY = target.logicalPositionToXY(new LogicalPosition(Math.min(mapped, targetLines - 1), 0)).y + (y - lineY);
+                    target.getScrollingModel().disableAnimation();
+                    try {
+                        target.getScrollingModel().scrollVertically(Math.max(0, targetY));
+                    }
+                    finally {
+                        target.getScrollingModel().enableAnimation();
+                    }
                 }
             }
             finally {
