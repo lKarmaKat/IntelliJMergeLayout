@@ -25,10 +25,24 @@ public final class ThreeWayDiffer {
         };
     }
 
+    /** What "the same" means for a whitespace policy: lines are trimmed / stripped of whitespace before they are compared. */
+    public static @NotNull java.util.function.UnaryOperator<List<String>> sameness(@NotNull ComparisonPolicy policy) {
+        return switch (policy) {
+            case TRIM_WHITESPACES -> lines -> lines.stream().map(String::strip).toList();
+            case IGNORE_WHITESPACES -> lines -> lines.stream().map(l -> l.replaceAll("\\s+", "")).filter(l -> !l.isEmpty()).toList();
+            default -> lines -> lines;
+        };
+    }
+
     public static @NotNull List<RawFragment> compute(@NotNull String left, @NotNull String base, @NotNull String right,
                                                      @NotNull ProgressIndicator indicator) {
+        return compute(left, base, right, ComparisonPolicy.DEFAULT, indicator);
+    }
+
+    public static @NotNull List<RawFragment> compute(@NotNull String left, @NotNull String base, @NotNull String right,
+                                                     @NotNull ComparisonPolicy policy, @NotNull ProgressIndicator indicator) {
         List<MergeLineFragment> fragments = ComparisonManager.getInstance()
-                .mergeLines(left, base, right, ComparisonPolicy.DEFAULT, indicator);
+                .mergeLines(left, base, right, policy, indicator);
         List<RawFragment> result = new ArrayList<>(fragments.size());
         for (MergeLineFragment f : fragments) {
             result.add(new RawFragment(

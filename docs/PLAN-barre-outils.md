@@ -37,3 +37,15 @@ Menu contextuel des éditeurs (clic droit), natif : Accept/Resolve/Ignore sélec
 - Faut-il tout reprendre, ou seulement les points 1 à 3 pour commencer ?
 - Les choix (ignorance, surlignage, synchro) sont-ils partagés avec l'outil natif (mêmes réglages IDE) ou propres au plugin ? Les partager évite de les redéfinir, mais utilise `TextDiffSettings` (API à vérifier comme publique).
 - Maquette claire + sombre à valider avant d'écrire du code (règle du dépôt).
+
+## 4. État d'avancement (2026-12-04)
+
+Implémenté sur `slice/P9-finitions` (maquette validée : `docs/design/toolbar.html`), tests verts, `verifyPlugin` compatible :
+
+- Barre dans l'ordre du natif : flèches, menu « Comparer les contenus » (6 paires, fenêtre de diff de la plateforme), « Apply non-conflicting changes : » en boutons à plat (Left / All / Right), baguette (icône `MagicResolveToolbar`), « Do not ignore » (3 choix), « Highlight words » (par ligne / par mot), bascule « plier » (= mode ciblé), « synchroniser le défilement », engrenage d'éditeur (espaces, numéros de ligne, guides d'indentation, retour à la ligne), puis menu **Merge Layout ▾** (disposition de la prochaine fusion, tout afficher, style des pastilles).
+- Tous les réglages sont propres au plugin (`MergeLayoutSettings`, fichier `mergeLayout.xml`), jamais ceux du diff natif.
+- « Highlight words » : surlignage des mots qui diffèrent de la base, dans Left et Right (`ComparisonManager.compareWords`, couleurs du schéma, translucide).
+- « Do not ignore » : recalcule le diff. Si le Résultat a été modifié, une confirmation prévient qu'il revient à la version de base. Une différence réduite à des espaces n'est plus un changement quand on les ignore.
+- Dépôt de test : `bash scripts/make-features-repo.sh` crée `build/features-repo` (conflits de mots, sans conflit gauche / droite, espaces seuls, nom très long, multi-lignes, insertion, bourrage de 14 lignes entre sections).
+
+Limites connues : le menu de l'engrenage d'éditeur reprend quatre réglages, pas toute la liste native (non relue dans les sources) ; le menu clic droit natif n'est pas repris.

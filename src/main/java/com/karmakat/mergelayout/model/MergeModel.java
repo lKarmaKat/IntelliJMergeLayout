@@ -21,12 +21,24 @@ public final class MergeModel {
     private final List<MergeChange> changes;
     private final List<Runnable> listeners = new ArrayList<>();
     private boolean applyingOwnEdit;
+    private final java.util.function.UnaryOperator<List<String>> sameness;
     private @Nullable ConflictResolver autoResolver;
     private int operationDepth;
     private final java.util.Map<MergeChange, List<String>> resolutions = new java.util.IdentityHashMap<>();
 
     public MergeModel(@NotNull List<String> leftLines, @NotNull List<String> baseLines, @NotNull List<String> rightLines,
                       @NotNull List<RawFragment> fragments, @NotNull ResultText resultText) {
+        this(leftLines, baseLines, rightLines, fragments, resultText, lines -> lines);
+    }
+
+    /**
+     * {@code sameness} maps the lines of a block to what counts as "the same" (the whitespace policy): blocks that are
+     * the same once mapped are not a change.
+     */
+    public MergeModel(@NotNull List<String> leftLines, @NotNull List<String> baseLines, @NotNull List<String> rightLines,
+                      @NotNull List<RawFragment> fragments, @NotNull ResultText resultText,
+                      @NotNull java.util.function.UnaryOperator<List<String>> sameness) {
+        this.sameness = sameness;
         this.leftLines = List.copyOf(leftLines);
         this.baseLines = List.copyOf(baseLines);
         this.rightLines = List.copyOf(rightLines);
@@ -44,10 +56,13 @@ public final class MergeModel {
     }
 
     private @Nullable ChangeType classify(@NotNull RawFragment f) {
-        boolean leftChanged = !slice(leftLines, f.left()).equals(slice(baseLines, f.base()));
-        boolean rightChanged = !slice(rightLines, f.right()).equals(slice(baseLines, f.base()));
+        List<String> left = sameness.apply(slice(leftLines, f.left()));
+        List<String> base = sameness.apply(slice(baseLines, f.base()));
+        List<String> right = sameness.apply(slice(rightLines, f.right()));
+        boolean leftChanged = !left.equals(base);
+        boolean rightChanged = !right.equals(base);
         if (leftChanged && rightChanged) {
-            return slice(leftLines, f.left()).equals(slice(rightLines, f.right())) ? ChangeType.SAME_ON_BOTH : ChangeType.CONFLICT;
+            return left.equals(right) ? ChangeType.SAME_ON_BOTH : ChangeType.CONFLICT;
         }
         if (leftChanged) return ChangeType.LEFT_ONLY;
         if (rightChanged) return ChangeType.RIGHT_ONLY;
@@ -59,6 +74,21 @@ public final class MergeModel {
     }
 
     // ---- queries ------------------------------------------------------------------------------
+
+    /** The lines of the Left version (never changes). */
+    public @NotNull List<String> leftLines() {
+        return leftLines;
+    }
+
+    /** The lines of the Base version (never changes). */
+    public @NotNull List<String> baseLines() {
+        return baseLines;
+    }
+
+    /** The lines of the Right version (never changes). */
+    public @NotNull List<String> rightLines() {
+        return rightLines;
+    }
 
     /** All changes in document order (resolved ones included). */
     public @NotNull List<MergeChange> changes() {

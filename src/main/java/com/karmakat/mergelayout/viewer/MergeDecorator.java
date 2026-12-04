@@ -1,6 +1,11 @@
 package com.karmakat.mergelayout.viewer;
 
+import com.intellij.diff.comparison.ComparisonManager;
+import com.intellij.diff.comparison.DiffTooBigException;
+import com.intellij.diff.fragments.DiffFragment;
 import com.intellij.icons.AllIcons;
+import com.intellij.openapi.progress.EmptyProgressIndicator;
+import com.karmakat.mergelayout.settings.MergeLayoutSettings;
 import com.intellij.diff.util.TextDiffType;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.actionSystem.AnAction;
@@ -39,6 +44,7 @@ import java.util.Objects;
  */
 final class MergeDecorator implements Disposable {
     private static final int LAYER = HighlighterLayer.SELECTION - 3;
+    private static final int MAX_WORD_DIFF_CHARS = 50_000; // beyond this, line colours only
 
     private final MergeModel model;
     private final EditorEx left;
@@ -47,6 +53,8 @@ final class MergeDecorator implements Disposable {
     private final List<RangeHighlighter> highlighters = new ArrayList<>();
     private final List<MarkupModel> owners = new ArrayList<>();
     private final Runnable removeListener;
+    private final List<ContextMenuPopupHandler> popupHandlers = new ArrayList<>();
+    private final List<EditorEx> popupOwners = new ArrayList<>();
     private boolean disposed;
 
     MergeDecorator(@NotNull MergeModel model, @NotNull EditorEx left, @NotNull EditorEx result, @NotNull EditorEx right) {
@@ -54,15 +62,22 @@ final class MergeDecorator implements Disposable {
         this.left = left;
         this.result = result;
         this.right = right;
-        left.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, left, ChangeActions.Where.LEFT)));
-        right.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, right, ChangeActions.Where.RIGHT)));
-        result.installPopupHandler(new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, result, ChangeActions.Where.RESULT)));
+        installPopup(left, ChangeActions.Where.LEFT);
+        installPopup(right, ChangeActions.Where.RIGHT);
+        installPopup(result, ChangeActions.Where.RESULT);
         removeListener = model.addChangeListener(this::refresh);
         // the diff colours depend on the colour scheme: redraw when the theme or scheme changes
         com.intellij.openapi.application.ApplicationManager.getApplication().getMessageBus().connect(this)
                 .subscribe(com.intellij.openapi.editor.colors.EditorColorsManager.TOPIC,
                            (com.intellij.openapi.editor.colors.EditorColorsListener) scheme -> refresh());
         refresh();
+    }
+
+    private void installPopup(@NotNull EditorEx editor, @NotNull ChangeActions.Where where) {
+        var handler = new ContextMenuPopupHandler.Simple(ChangeActions.contextMenu(model, editor, where));
+        editor.installPopupHandler(handler);
+        popupHandlers.add(handler);
+        popupOwners.add(editor);
     }
 
     /** Number of highlighters currently drawn (tests). */
@@ -102,8 +117,41 @@ final class MergeDecorator implements Disposable {
     private void decorateSide(@NotNull EditorEx editor, @NotNull Side side, @NotNull MergeChange change, boolean resolved) {
         LineRange range = side == Side.LEFT ? change.left() : change.right();
         draw(editor, range, change.kindOn(side), false); // same colour: the other side must stay as visible as before
+        addWords(editor, side, change, range);
         addIcons(editor, side, change, range, !resolved);
         if (resolved && change.isConflict()) addBadge(editor, change, range);
+    }
+
+    /** "Highlight words": marks, inside the changed lines of a side, the words that differ from the base. */
+    private void addWords(@NotNull EditorEx editor, @NotNull Side side, @NotNull MergeChange change, @NotNull LineRange range) {
+        MergeLayoutSettings settings = MergeLayoutSettings.getInstance();
+        if (settings.getHighlightMode() != MergeLayoutSettings.HighlightMode.BY_WORD) return;
+        LineRange base = change.base();
+        if (range.isEmpty() || base.isEmpty()) return; // whole lines added or removed: the line colour says it all
+        List<String> sideLines = side == Side.LEFT ? model.leftLines() : model.rightLines();
+        String sideText = String.join("\n", sideLines.subList(range.start(), range.end()));
+        String baseText = String.join("\n", model.baseLines().subList(base.start(), base.end()));
+        if (sideText.length() > MAX_WORD_DIFF_CHARS || baseText.length() > MAX_WORD_DIFF_CHARS) return;
+        List<DiffFragment> fragments;
+        try {
+            fragments = ComparisonManager.getInstance().compareWords(baseText, sideText, settings.getIgnorePolicy().comparisonPolicy(),
+                                                                     new EmptyProgressIndicator());
+        }
+        catch (DiffTooBigException e) {
+            return; // plain line colours only
+        }
+        Document document = editor.getDocument();
+        if (document.getTextLength() == 0 || range.start() >= document.getLineCount()) return;
+        int offset = document.getLineStartOffset(range.start());
+        TextDiffType type = diffType(change.kindOn(side));
+        for (DiffFragment f : fragments) {
+            int start = offset + f.getStartOffset2();
+            int end = offset + f.getEndOffset2();
+            if (end <= start || end > document.getTextLength()) continue;
+            // the diff colour of the marker stripe, translucent so that the text stays readable
+            TextAttributes attributes = new TextAttributes(null, com.intellij.ui.ColorUtil.withAlpha(type.getMarkerColor(editor), 0.5), null, null, java.awt.Font.PLAIN);
+            track(editor.getMarkupModel(), editor.getMarkupModel().addRangeHighlighter(start, end, LAYER + 1, attributes, HighlighterTargetArea.EXACT_RANGE));
+        }
     }
 
     private void draw(@NotNull EditorEx editor, @NotNull LineRange range, @NotNull ChangeKind kind) {
@@ -197,6 +245,11 @@ final class MergeDecorator implements Disposable {
         disposed = true;
         removeListener.run();
         clear();
+        for (int i = 0; i < popupHandlers.size(); i++) {
+            if (!popupOwners.get(i).isDisposed()) popupOwners.get(i).uninstallPopupHandler(popupHandlers.get(i));
+        }
+        popupHandlers.clear();
+        popupOwners.clear();
     }
 
     /** The numbered round badge; colours come from the UI theme (no hard-coded colour). */

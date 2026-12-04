@@ -5,6 +5,7 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread;
 import com.intellij.openapi.actionSystem.AnAction;
 import com.intellij.openapi.actionSystem.AnActionEvent;
 import com.intellij.openapi.actionSystem.DefaultActionGroup;
+import com.intellij.openapi.actionSystem.Separator;
 import com.intellij.openapi.actionSystem.ToggleAction;
 import com.intellij.openapi.project.DumbAware;
 import com.karmakat.mergelayout.MergeLayoutBundle;
@@ -15,6 +16,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import javax.swing.Icon;
+import java.util.List;
 import java.util.function.Supplier;
 
 /** The native ribbon's batch actions (FR-11) and the layout entry of the gear menu (FR-2). */
@@ -22,19 +24,18 @@ final class BatchActions {
     private BatchActions() {
     }
 
-    /** "Apply non-conflicting changes": Left / All / Right. */
-    static @NotNull AnAction applyNonConflicting(@NotNull Supplier<MergeModel> model) {
-        DefaultActionGroup group = new DefaultActionGroup(MergeLayoutBundle.message("action.apply.nonconflicting"), true);
-        group.getTemplatePresentation().setIcon(AllIcons.Diff.ApplyNotConflicts);
-        group.add(new Apply("action.apply.left", AllIcons.Diff.ApplyNotConflictsLeft, Side.LEFT, model));
-        group.add(new Apply("action.apply.all", AllIcons.Diff.ApplyNotConflicts, null, model));
-        group.add(new Apply("action.apply.right", AllIcons.Diff.ApplyNotConflictsRight, Side.RIGHT, model));
-        return group;
+    /** "Apply non-conflicting changes:" label then Left / All / Right as flat buttons, like the native toolbar. */
+    static @NotNull List<AnAction> applyNonConflicting(@NotNull Supplier<MergeModel> model) {
+        return List.of(
+                new Separator(MergeLayoutBundle.message("toolbar.apply.label")),
+                new Apply("action.apply.left", AllIcons.Diff.ApplyNotConflictsLeft, Side.LEFT, model),
+                new Apply("action.apply.all", AllIcons.Diff.ApplyNotConflicts, null, model),
+                new Apply("action.apply.right", AllIcons.Diff.ApplyNotConflictsRight, Side.RIGHT, model));
     }
 
     /** "Resolve automatically": the trivial cases only. */
     static @NotNull AnAction resolveAutomatically(@NotNull Supplier<MergeModel> model) {
-        return new Op("action.resolve.auto", AllIcons.Diff.MagicResolve, model) {
+        return new Op("action.resolve.auto", AllIcons.Diff.MagicResolveToolbar, model) {
             @Override
             void run(MergeModel m) {
                 m.resolveAutomatically();
@@ -47,23 +48,60 @@ final class BatchActions {
         };
     }
 
-    /** Gear menu: which layout the next merge uses (a merge already open keeps its layout). */
-    static @NotNull AnAction layoutMenu() {
-        DefaultActionGroup group = new DefaultActionGroup(MergeLayoutBundle.message("action.layout"), true);
-        group.getTemplatePresentation().setIcon(AllIcons.General.GearPlain);
-        group.add(new LayoutChoice("settings.layout.stacked", MergeLayoutSettings.Layout.STACKED));
-        group.add(new LayoutChoice("settings.layout.columns", MergeLayoutSettings.Layout.COLUMNS));
-        return group;
+    /**
+     * The "Merge Layout" drop-down: everything that belongs to this plugin and not to the native toolbar (layout of the
+     * next merge, display mode, conflict pastille style). {@code targeted} and {@code showAll} are the viewer's own toggles.
+     */
+    static @NotNull AnAction mergeLayoutMenu(@NotNull AnAction targeted, @NotNull AnAction showAll, @NotNull Runnable onChipChange) {
+        return new MenuButton("action.mergelayout", "action.mergelayout.description") {
+            @Override
+            DefaultActionGroup content() {
+                DefaultActionGroup group = new DefaultActionGroup();
+                group.add(new Separator(MergeLayoutBundle.message("menu.section.layout")));
+                group.add(new LayoutChoice("settings.layout.stacked", MergeLayoutSettings.Layout.STACKED));
+                group.add(new LayoutChoice("settings.layout.columns", MergeLayoutSettings.Layout.COLUMNS));
+                group.add(new Separator(MergeLayoutBundle.message("menu.section.view")));
+                group.add(targeted);
+                group.add(showAll);
+                group.add(new Separator(MergeLayoutBundle.message("menu.section.pastille")));
+                for (MergeLayoutSettings.ChipStyle style : MergeLayoutSettings.ChipStyle.values()) {
+                    group.add(new ChipStyleChoice(style, onChipChange));
+                }
+                return group;
+            }
+        };
     }
 
-    /** Menu: what the conflict pastilles show (name cut, whole name, number only); applies at once. */
-    static @NotNull AnAction chipStyleMenu(@NotNull Runnable onChange) {
-        DefaultActionGroup group = new DefaultActionGroup(MergeLayoutBundle.message("action.chipstyle"), true);
-        group.getTemplatePresentation().setIcon(AllIcons.Actions.PreviewDetails);
-        for (MergeLayoutSettings.ChipStyle style : MergeLayoutSettings.ChipStyle.values()) {
-            group.add(new ChipStyleChoice(style, onChange));
+    /** A toolbar drop-down (label and chevron, like the native "Highlight words") whose popup is {@link #content()}. */
+    abstract static class MenuButton extends com.intellij.openapi.actionSystem.ex.ComboBoxAction implements DumbAware {
+        private final String textKey;
+
+        MenuButton(@NotNull String textKey, @Nullable String descriptionKey) {
+            this.textKey = textKey;
+            getTemplatePresentation().setDescription(descriptionKey == null ? null : MergeLayoutBundle.message(descriptionKey));
         }
-        return group;
+
+        abstract @NotNull DefaultActionGroup content();
+
+        @NotNull String text() {
+            return MergeLayoutBundle.message(textKey);
+        }
+
+        @Override
+        public @NotNull ActionUpdateThread getActionUpdateThread() {
+            return ActionUpdateThread.EDT;
+        }
+
+        @Override
+        public void update(@NotNull AnActionEvent e) {
+            e.getPresentation().setText(text(), false);
+        }
+
+        @Override
+        protected @NotNull DefaultActionGroup createPopupActionGroup(@NotNull javax.swing.JComponent button,
+                                                                     @NotNull com.intellij.openapi.actionSystem.DataContext context) {
+            return content();
+        }
     }
 
     private static final class ChipStyleChoice extends ToggleAction implements DumbAware {

@@ -87,6 +87,10 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     private JPanel resultPanel;
     private @Nullable ConflictBar conflictBar;
     private @Nullable TargetedView targeted;
+    private @Nullable ScrollSynchronizer synchronizer;
+    private @Nullable Disposable layers; // everything built from the current model: dropped when the diff is recomputed
+    private @Nullable JPanel headerPanel;
+    private int diffGeneration;
     private boolean disposed;
     private boolean diffStarted;
     private boolean diffFailed;
@@ -168,7 +172,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         FileType type = content.getContentType();
         editor.setHighlighter(EditorHighlighterFactory.getInstance()
                                       .createEditorHighlighter(project, type != null ? type : PlainTextFileType.INSTANCE));
-        editor.getSettings().setLineNumbersShown(true);
+        ToolbarActions.applyEditorSettings(editor); // line numbers, whitespaces, indent guides, soft wraps
         editor.getSettings().setFoldingOutlineShown(false);
         editor.getSettings().setAutoCodeFoldingEnabled(false); // no code folding: every conflict line must stay visible
         editor.getSettings().setLineMarkerAreaShown(true);
@@ -202,17 +206,30 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     public MergeTool.@NotNull ToolbarComponents init() {
         MergeTool.ToolbarComponents components = new MergeTool.ToolbarComponents();
         components.statusPanel = statusLabel;
-        var navigation = new java.util.ArrayList<>(NavigationActions.create(this::model, leftEditor, resultEditor, rightEditor, c -> {
+        MergeLayoutSettings settings = MergeLayoutSettings.getInstance();
+        List<com.intellij.openapi.actionSystem.AnAction> navigation = new ArrayList<>(NavigationActions.create(this::model, leftEditor, resultEditor, rightEditor, c -> {
             ConflictBar bar = conflictBar;
             if (bar != null && c.isConflict()) bar.select(c, false);
             if (c.isConflict()) showTargeted(c); // the band is only ever about a conflict (red = conflict)
         }));
-        navigation.add(new TargetedToggle());
-        navigation.add(BatchActions.applyNonConflicting(this::model));
+        var separator = com.intellij.openapi.actionSystem.Separator.getInstance();
+        navigation.add(separator);
+        navigation.add(ToolbarActions.compareMenu(this::showCompare));
+        navigation.addAll(BatchActions.applyNonConflicting(this::model));
         navigation.add(BatchActions.resolveAutomatically(this::model));
-        navigation.add(BatchActions.layoutMenu());
-        navigation.add(new ShowAllToggle());
-        navigation.add(BatchActions.chipStyleMenu(() -> { if (conflictBar != null) conflictBar.restyle(); }));
+        navigation.add(separator);
+        navigation.add(ToolbarActions.choiceMenu("action.ignore.description", List.of(MergeLayoutSettings.IgnorePolicy.values()),
+                                                 settings::getIgnorePolicy, this::changeIgnorePolicy, ToolbarActions::ignoreLabel));
+        navigation.add(ToolbarActions.choiceMenu("action.highlight.description", List.of(MergeLayoutSettings.HighlightMode.values()),
+                                                 settings::getHighlightMode, this::changeHighlightMode, ToolbarActions::highlightLabel));
+        TargetedToggle targetedToggle = new TargetedToggle();
+        navigation.add(targetedToggle);
+        navigation.add(ToolbarActions.syncScrollToggle(on -> {
+            if (synchronizer != null) synchronizer.setUserEnabled(on);
+        }));
+        navigation.add(ToolbarActions.editorSettingsMenu(() -> List.of(leftEditor, resultEditor, rightEditor)));
+        navigation.add(separator);
+        navigation.add(BatchActions.mergeLayoutMenu(targetedToggle, new ShowAllToggle(), () -> { if (conflictBar != null) conflictBar.restyle(); }));
         components.toolbarActions = navigation;
         components.closeHandler = () -> confirmExit(true);
         try {
@@ -415,6 +432,8 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
     private void startInitialDiff() {
         if (diffStarted) return;
         diffStarted = true;
+        int generation = ++diffGeneration; // an older, slower computation must not replace a newer one
+        var policy = MergeLayoutSettings.getInstance().getIgnorePolicy().comparisonPolicy();
         String base = baseContent.getDocument().getText();
         String left = leftContent.getDocument().getText();
         String right = rightContent.getDocument().getText();
@@ -423,10 +442,10 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             try {
                 Consumer<String> injector = diffFailureInjectorForTests;
                 if (injector != null) injector.accept("diff");
-                fragments = ThreeWayDiffer.compute(left, base, right, diffIndicator);
+                fragments = ThreeWayDiffer.compute(left, base, right, policy, diffIndicator);
             }
             catch (DiffTooBigException t) { // a ProcessCanceledException too: it is a failure, not a cancellation
-                ApplicationManager.getApplication().invokeLater(() -> diffFailed(t), ModalityState.any(), o -> disposed);
+                ApplicationManager.getApplication().invokeLater(() -> diffFailed(t), ModalityState.any(), o -> disposed || generation != diffGeneration);
                 return;
             }
             catch (ProcessCanceledException t) {
@@ -440,7 +459,7 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
             }
             List<RawFragment> result = fragments;
             ApplicationManager.getApplication().invokeLater(() -> diffReady(left, base, right, result), ModalityState.any(),
-                                                            o -> disposed);
+                                                            o -> disposed || generation != diffGeneration);
         });
     }
 
@@ -456,24 +475,29 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
 
     private void diffReady(String left, String base, String right, List<RawFragment> fragments) {
         if (disposed) return;
+        Disposable layer = Disposer.newDisposable(disposable, "StackedMergeViewer.layers");
+        layers = layer;
         try {
             MergeModel created = new MergeModel(Lines.split(left), Lines.split(base), Lines.split(right), fragments,
                                                 new DocumentResultText(project, resultDocument,
-                                                                       MergeLayoutBundle.message("command.resolve")));
+                                                                       MergeLayoutBundle.message("command.resolve")),
+                                                ThreeWayDiffer.sameness(MergeLayoutSettings.getInstance().getIgnorePolicy().comparisonPolicy()));
             created.setConflictResolver(com.karmakat.mergelayout.model.ThreeWayDiffer.platformResolver());
-            resultDocument.addDocumentListener(new ResultTracker(created), disposable);
+            resultDocument.addDocumentListener(new ResultTracker(created), layer);
             Runnable removeStatusListener = created.addChangeListener(this::updateStatus); // after the state changed, not before
-            Disposer.register(disposable, removeStatusListener::run);
+            Disposer.register(layer, removeStatusListener::run);
             MergeDecorator decorator = new MergeDecorator(created, leftEditor, resultEditor, rightEditor);
-            Disposer.register(disposable, decorator);
+            Disposer.register(layer, decorator);
             decorators = decorator;
-            ScrollSynchronizer synchronizer = new ScrollSynchronizer(created, leftEditor, rightEditor, disposable);
+            ScrollSynchronizer synchronizer = new ScrollSynchronizer(created, leftEditor, rightEditor, layer);
+            synchronizer.setUserEnabled(MergeLayoutSettings.getInstance().isSyncScroll());
+            this.synchronizer = synchronizer;
             ConflictBar bar = new ConflictBar(created, project, leftEditor, resultEditor, rightEditor);
             conflictBar = bar;
             bar.setShowResolved(MergeLayoutSettings.getInstance().isShowResolved());
-            Disposer.register(disposable, bar);
+            Disposer.register(layer, bar);
             TargetedView view = new TargetedView(leftEditor, resultEditor, rightEditor, synchronizer);
-            Disposer.register(disposable, view);
+            Disposer.register(layer, view);
             view.setChangeSource(created::changes);
             view.setShowAll(MergeLayoutSettings.getInstance().isShowAllChanges());
             targeted = view;
@@ -482,11 +506,12 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
                 MergeChange shown = view.shown();
                 if (shown != null) view.update(bandText(bar, shown));
             });
-            Disposer.register(disposable, removeTargetedListener::run);
+            Disposer.register(layer, removeTargetedListener::run);
             JPanel header = new JPanel();
             header.setLayout(new javax.swing.BoxLayout(header, javax.swing.BoxLayout.Y_AXIS));
             header.add(bar);
             header.add(view.band());
+            headerPanel = header;
             resultPanel.add(header, BorderLayout.NORTH);
             resultPanel.revalidate();
             MergeChange first = bar.selected();
@@ -503,6 +528,95 @@ public final class StackedMergeViewer implements MergeTool.MergeViewer {
         updateStatus();
         for (Consumer<MergeModel> l : List.copyOf(modelListeners)) l.accept(model);
         modelListeners.clear();
+    }
+
+    /** Highlight menu: redraw the inner marks. */
+    private void changeHighlightMode(@NotNull MergeLayoutSettings.HighlightMode mode) {
+        MergeLayoutSettings.getInstance().setHighlightMode(mode);
+        if (decorators != null) decorators.refresh();
+    }
+
+    /**
+     * Whitespace menu: the differences are computed again with the new policy. The Result goes back to the base version
+     * (asked first when it holds edits), because the conflicts of the new comparison are not those the edits answered.
+     */
+    private void changeIgnorePolicy(@NotNull MergeLayoutSettings.IgnorePolicy policy) {
+        MergeLayoutSettings settings = MergeLayoutSettings.getInstance();
+        if (settings.getIgnorePolicy() == policy) return;
+        boolean computed = model != null || diffFailed;
+        if (computed && isContentModified() && !askResetResult()) return;
+        settings.setIgnorePolicy(policy);
+        if (computed) restartDiff();
+    }
+
+    private boolean askResetResult() {
+        return MessageDialogBuilder
+                .yesNo(MergeLayoutBundle.message("dialog.ignore.title"), MergeLayoutBundle.message("dialog.ignore.message"))
+                .yesText(MergeLayoutBundle.message("dialog.ignore.yes"))
+                .noText(MergeLayoutBundle.message("dialog.continue"))
+                .ask(root);
+    }
+
+    private void restartDiff() {
+        dropModelLayers();
+        resultEditor.setViewer(true);
+        diffFailed = false;
+        try {
+            setInitialResult(baseContent.getDocument().getText());
+            initialStamp = resultDocument.getModificationStamp();
+        }
+        catch (Throwable t) {
+            diffFailed(t);
+            return;
+        }
+        diffStarted = false;
+        startInitialDiff();
+    }
+
+    /** Removes everything that was built from the current model (decorations, bar, band, listeners). */
+    private void dropModelLayers() {
+        Disposable layer = layers;
+        layers = null;
+        if (layer != null) Disposer.dispose(layer);
+        if (headerPanel != null) {
+            resultPanel.remove(headerPanel);
+            headerPanel = null;
+            resultPanel.revalidate();
+            resultPanel.repaint();
+        }
+        model = null;
+        decorators = null;
+        conflictBar = null;
+        targeted = null;
+        synchronizer = null;
+        applyAction.setEnabled(false);
+        statusLabel.setText("");
+    }
+
+    /** Compare menu: the platform's diff window on two of the four texts (the Result as it is now). */
+    private void showCompare(@NotNull ToolbarActions.Pane first, @NotNull ToolbarActions.Pane second) {
+        var request = new com.intellij.diff.requests.SimpleDiffRequest(null, paneContent(first), paneContent(second),
+                                                                       paneTitle(first), paneTitle(second));
+        com.intellij.diff.DiffManager.getInstance().showDiff(project, request);
+    }
+
+    private @NotNull com.intellij.diff.contents.DiffContent paneContent(@NotNull ToolbarActions.Pane pane) {
+        return switch (pane) {
+            case LEFT -> leftContent;
+            case RIGHT -> rightContent;
+            case BASE -> baseContent;
+            case RESULT -> com.intellij.diff.DiffContentFactory.getInstance()
+                    .create(project, resultDocument.getText(), leftContent.getContentType());
+        };
+    }
+
+    private @NotNull String paneTitle(@NotNull ToolbarActions.Pane pane) {
+        List<String> titles = titles(request);
+        return switch (pane) {
+            case LEFT -> titles.get(0);
+            case RIGHT -> titles.get(2);
+            default -> pane.label();
+        };
     }
 
     /**

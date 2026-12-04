@@ -55,6 +55,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
             }
         });
         TestDialogManager.setTestDialog(TestDialog.OK);
+        MergeLayoutSettings.getInstance().setHighlightMode(MergeLayoutSettings.HighlightMode.BY_LINE); // line colours only, unless a test asks for words
     }
 
     @Override
@@ -66,6 +67,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
             MergeLayoutSettings.getInstance().setLayout(MergeLayoutSettings.Layout.STACKED);
             MergeLayoutSettings.getInstance().setTopMode(MergeLayoutSettings.TopMode.FULL_FILE);
             MergeLayoutSettings.getInstance().setShowResolved(false);
+            MergeLayoutSettings.getInstance().loadState(new MergeLayoutSettings.State()); // every toolbar choice back to its default
         }
         finally {
             super.tearDown();
@@ -410,7 +412,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
         var actions = lastToolbar.toolbarActions;
-        assertEquals("previous, next, targeted toggle, apply, auto, gear, show-all toggle, pastille style", 8, actions.size());
+        assertEquals("previous, next, | compare | label + 3 apply, wand | ignore, highlight, collapse, sync, editor gear | Merge Layout", 17, actions.size());
         var previous = actions.get(0);
         var next = actions.get(1);
         var changes = viewer.model().openChanges();
@@ -589,7 +591,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
     public void testTheToggleWritesTheSetting() throws Exception {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
-        var toggle = (com.intellij.openapi.actionSystem.ToggleAction) lastToolbar.toolbarActions.get(2);
+        var toggle = (com.intellij.openapi.actionSystem.ToggleAction) lastToolbar.toolbarActions.get(12);
         var e = com.intellij.testFramework.TestActionEvent.createTestEvent(toggle);
         toggle.setSelected(e, true);
         assertEquals(MergeLayoutSettings.TopMode.TARGETED, MergeLayoutSettings.getInstance().getTopMode());
@@ -667,8 +669,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
     public void testWandAndApplyActionsEnabledStateFollowsTheModel() throws Exception {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
-        var apply = (com.intellij.openapi.actionSystem.DefaultActionGroup) lastToolbar.toolbarActions.get(3);
-        var all = (com.intellij.openapi.actionSystem.AnAction) apply.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance())[1];
+        var all = lastToolbar.toolbarActions.get(6); // after the label and "from the left"
         var e = com.intellij.testFramework.TestActionEvent.createTestEvent(all);
         all.update(e);
         assertTrue(e.getPresentation().isEnabled());
@@ -676,7 +677,7 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
         var e2 = com.intellij.testFramework.TestActionEvent.createTestEvent(all);
         all.update(e2);
         assertFalse("nothing left to apply", e2.getPresentation().isEnabled());
-        var wand = lastToolbar.toolbarActions.get(4);
+        var wand = lastToolbar.toolbarActions.get(8);
         var e3 = com.intellij.testFramework.TestActionEvent.createTestEvent(wand);
         wand.update(e3);
         // the fixture has no identical-on-both change; the wand is enabled only if the platform resolver can merge a conflict
@@ -686,14 +687,14 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
     public void testGearMenuLayoutEntryWritesTheSetting() throws Exception {
         StackedMergeViewer viewer = (StackedMergeViewer) open();
         waitForModel(viewer);
-        var gear = (com.intellij.openapi.actionSystem.DefaultActionGroup) lastToolbar.toolbarActions.get(5);
-        var children = gear.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance());
-        var columns = (com.intellij.openapi.actionSystem.ToggleAction) children[1];
+        var menu = (BatchActions.MenuButton) lastToolbar.toolbarActions.get(16);
+        var children = menu.content().getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance());
+        var columns = (com.intellij.openapi.actionSystem.ToggleAction) children[2]; // after the section title and "Stacked"
         var e = com.intellij.testFramework.TestActionEvent.createTestEvent(columns);
         columns.setSelected(e, true);
         assertEquals(MergeLayoutSettings.Layout.COLUMNS, MergeLayoutSettings.getInstance().getLayout());
         assertTrue(columns.isSelected(e));
-        assertFalse(((com.intellij.openapi.actionSystem.ToggleAction) children[0]).isSelected(e));
+        assertFalse(((com.intellij.openapi.actionSystem.ToggleAction) children[1]).isSelected(e));
     }
 
     public void testUndoRedoKeepTheModelCoherentWithTheDocument() throws Exception {
@@ -787,5 +788,71 @@ public class StackedMergeViewerTest extends BasePlatformTestCase {
                 .globalSchemeChange(com.intellij.openapi.editor.colors.EditorColorsManager.getInstance().getGlobalScheme());
         assertTrue("redrawn after a scheme change", viewer.refreshCountForTests() > before);
         assertEquals(highlighters, viewer.highlighterCountForTests());
+    }
+
+    private com.intellij.openapi.actionSystem.AnAction[] choices(int toolbarIndex) {
+        var menu = (BatchActions.MenuButton) lastToolbar.toolbarActions.get(toolbarIndex);
+        return menu.content().getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance());
+    }
+
+    private static void choose(com.intellij.openapi.actionSystem.AnAction action) {
+        var toggle = (com.intellij.openapi.actionSystem.ToggleAction) action;
+        toggle.setSelected(com.intellij.testFramework.TestActionEvent.createTestEvent(toggle), true);
+    }
+
+    public void testCompareMenuListsTheSixPairs() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        var compare = (com.intellij.openapi.actionSystem.DefaultActionGroup) lastToolbar.toolbarActions.get(3);
+        assertEquals(6, compare.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance()).length);
+    }
+
+    public void testSyncScrollToggleWritesTheSetting() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        var toggle = (com.intellij.openapi.actionSystem.ToggleAction) lastToolbar.toolbarActions.get(13);
+        var e = com.intellij.testFramework.TestActionEvent.createTestEvent(toggle);
+        assertTrue("on by default", toggle.isSelected(e));
+        toggle.setSelected(e, false);
+        assertFalse(MergeLayoutSettings.getInstance().isSyncScroll());
+        toggle.setSelected(e, true);
+        assertTrue(MergeLayoutSettings.getInstance().isSyncScroll());
+    }
+
+    public void testEditorSettingsMenuReachesTheThreeEditors() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        var gear = (com.intellij.openapi.actionSystem.DefaultActionGroup) lastToolbar.toolbarActions.get(14);
+        var whitespaces = (com.intellij.openapi.actionSystem.ToggleAction) gear.getChildren(com.intellij.openapi.actionSystem.ActionManager.getInstance())[0];
+        whitespaces.setSelected(com.intellij.testFramework.TestActionEvent.createTestEvent(whitespaces), true);
+        for (var editor : List.of(viewer.leftEditor(), viewer.resultEditor(), viewer.rightEditor())) {
+            assertTrue(editor.getSettings().isWhitespacesShown());
+        }
+    }
+
+    public void testHighlightWordsAddsInnerMarksOnlyInWordMode() throws Exception {
+        StackedMergeViewer viewer = (StackedMergeViewer) open();
+        waitForModel(viewer);
+        var modes = choices(11); // by line, by word
+        choose(modes[0]);
+        int byLine = viewer.highlighterCountForTests();
+        choose(modes[1]);
+        int byWord = viewer.highlighterCountForTests();
+        assertTrue("word marks come on top of the line colours (" + byLine + " -> " + byWord + ")", byWord > byLine);
+        choose(modes[0]);
+        assertEquals(byLine, viewer.highlighterCountForTests());
+    }
+
+    public void testIgnoringWhitespacesComputesTheDiffAgain() throws Exception {
+        String base = "class A {\n  int x = 1;\n}\n";
+        StackedMergeViewer viewer = (StackedMergeViewer) open("class A {\n  int x  =  1;\n}\n", base, base);
+        waitForModel(viewer);
+        assertEquals("a whitespace-only change is a change by default", 1, viewer.model().changes().size());
+        choose(choices(10)[2]); // ignore whitespaces
+        waitForModel(viewer);
+        assertEquals("nothing differs once whitespaces are ignored", 0, viewer.model().changes().size());
+        choose(choices(10)[0]);
+        waitForModel(viewer);
+        assertEquals(1, viewer.model().changes().size());
     }
 }

@@ -35,6 +35,27 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
         NUMBER_ONLY
     }
 
+    /** How whitespace differences count when the three versions are compared (the native "Do not ignore" menu). */
+    public enum IgnorePolicy {
+        DEFAULT,
+        TRIM_WHITESPACES,
+        IGNORE_WHITESPACES;
+
+        public @NotNull com.intellij.diff.comparison.ComparisonPolicy comparisonPolicy() {
+            return switch (this) {
+                case DEFAULT -> com.intellij.diff.comparison.ComparisonPolicy.DEFAULT;
+                case TRIM_WHITESPACES -> com.intellij.diff.comparison.ComparisonPolicy.TRIM_WHITESPACES;
+                case IGNORE_WHITESPACES -> com.intellij.diff.comparison.ComparisonPolicy.IGNORE_WHITESPACES;
+            };
+        }
+    }
+
+    /** What is highlighted inside a changed line (the native "Highlight words" menu). */
+    public enum HighlightMode {
+        BY_LINE,
+        BY_WORD
+    }
+
     public static final class State {
         public ChipStyle chipStyle = ChipStyle.TRUNCATED_NAME;
         public int chipNameLength = 15;
@@ -44,6 +65,14 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
         public TopMode topMode = TopMode.FULL_FILE;
         /** Targeted mode: keep every change visible (fold only unchanged code) instead of only the selected conflict. */
         public boolean showAllChanges = true;
+        public IgnorePolicy ignorePolicy = IgnorePolicy.DEFAULT;
+        public HighlightMode highlightMode = HighlightMode.BY_WORD;
+        /** Left and Right scroll together. */
+        public boolean syncScroll = true;
+        public boolean showWhitespaces = false;
+        public boolean showLineNumbers = true;
+        public boolean showIndentGuides = false;
+        public boolean softWraps = false;
     }
 
     private State state = new State();
@@ -90,6 +119,62 @@ public final class MergeLayoutSettings implements PersistentStateComponent<Merge
 
     public void setShowAllChanges(boolean value) {
         state.showAllChanges = value;
+    }
+
+    public @NotNull IgnorePolicy getIgnorePolicy() {
+        return state.ignorePolicy == null ? IgnorePolicy.DEFAULT : state.ignorePolicy;
+    }
+
+    public void setIgnorePolicy(@NotNull IgnorePolicy value) {
+        state.ignorePolicy = value;
+    }
+
+    public @NotNull HighlightMode getHighlightMode() {
+        return state.highlightMode == null ? HighlightMode.BY_WORD : state.highlightMode;
+    }
+
+    public void setHighlightMode(@NotNull HighlightMode value) {
+        state.highlightMode = value;
+    }
+
+    public boolean isSyncScroll() {
+        return state.syncScroll;
+    }
+
+    public void setSyncScroll(boolean value) {
+        state.syncScroll = value;
+    }
+
+    public boolean isShowWhitespaces() {
+        return state.showWhitespaces;
+    }
+
+    public void setShowWhitespaces(boolean value) {
+        state.showWhitespaces = value;
+    }
+
+    public boolean isShowLineNumbers() {
+        return state.showLineNumbers;
+    }
+
+    public void setShowLineNumbers(boolean value) {
+        state.showLineNumbers = value;
+    }
+
+    public boolean isShowIndentGuides() {
+        return state.showIndentGuides;
+    }
+
+    public void setShowIndentGuides(boolean value) {
+        state.showIndentGuides = value;
+    }
+
+    public boolean isSoftWraps() {
+        return state.softWraps;
+    }
+
+    public void setSoftWraps(boolean value) {
+        state.softWraps = value;
     }
 
     public void setTopMode(@NotNull TopMode mode) {

@@ -20,9 +20,16 @@ final class ScrollSynchronizer {
     private final LineMapper rightToLeft;
     private boolean syncing;
     private boolean active = true;
+    private boolean userEnabled = true;
 
+    /** The mode (targeted view) switches the synchronisation off while it scrolls the panes itself. */
     void setActive(boolean value) {
         active = value;
+    }
+
+    /** The user's "synchronise scrolling" choice (toolbar toggle). */
+    void setUserEnabled(boolean value) {
+        userEnabled = value;
     }
 
     ScrollSynchronizer(@NotNull MergeModel model, @NotNull EditorEx left, @NotNull EditorEx right, @NotNull Disposable parent) {
@@ -47,7 +54,7 @@ final class ScrollSynchronizer {
 
         @Override
         public void visibleAreaChanged(@NotNull VisibleAreaEvent e) {
-            if (!active || syncing || e.getOldRectangle() == null || e.getOldRectangle().y == e.getNewRectangle().y) return;
+            if (!active || !userEnabled || syncing || e.getOldRectangle() == null || e.getOldRectangle().y == e.getNewRectangle().y) return;
             syncing = true;
             try {
                 int y = e.getNewRectangle().y;
